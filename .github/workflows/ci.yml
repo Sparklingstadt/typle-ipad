@@ -33,7 +33,7 @@ jobs:
       - name: Use the newest Xcode on the runner
         run: scripts/ci/select-xcode.sh
       - name: Text, project layout and release rules
-        run: node --test tests/
+        run: node --test 'tests/*.test.cjs'
       - name: TypleCore
         working-directory: TypleCore
         run: swift test

@@ -6,7 +6,7 @@ v0.67.0 から、GitHub Actions の `.github/workflows/ci.yml` が確認とリ�
 
 | ジョブ | いつ | 内容 |
 |---|---|---|
-| `verify` | PR・main への push・手動 | CLAUDE.md の確認と同じものを macOS で流します。`node --test tests/`、`cd TypleCore && swift test`、`xcodegen generate`、Mac 向けと iPad シミュレーター向けのビルド |
+| `verify` | PR・main への push・手動 | CLAUDE.md の確認と同じものを macOS で流します。`node --test 'tests/*.test.cjs'`、`cd TypleCore && swift test`、`xcodegen generate`、Mac 向けと iPad シミュレーター向けのビルド |
 | `ui-tests` | PR・main への push・手動 | iPad シミュレーターで `TypleUITests`（初回起動のツアーからローマ字での練習まで）。失敗したときは結果（`.xcresult`）を7日間残します |
 | `release` | main への push だけ（`verify` の成功後） | 下の「リリース」 |
 
