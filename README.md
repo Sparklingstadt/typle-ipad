@@ -113,7 +113,8 @@ node --test tests/                # 文言とプロジェクトの構成
 TYPLE_R=../typle-r node --test tests/   # 公式パックのカタログとローマ字の表も
 ```
 
-- CI のワークフローはありません（typle-r v0.70.0 で削除）。`swift test` と、iPad シミュレーター向け・Mac 向けの両方のビルドは Mac の手元で行います。
+- GitHub Actions の CI（`.github/workflows/ci.yml`、v0.67.0 から）が、PR と main で上の確認と両方のビルド（`verify`）、iPad シミュレーターでの UI テスト（`ui-tests`）を流します。typle-r の公式パックとの比較（`TYPLE_R`）は CI では流さないので、カタログを作り直したら手元で確かめます。
+- main にマージすると、`project.yml` の `MARKETING_VERSION` の GitHub Release がまだなければ、CI がその commit に Release を作り、Mac 版の `Typle-macOS.zip` を付けます（[docs/release-workflow.md](docs/release-workflow.md)）。
 - `tests/strings.test.cjs` が、使っている文言が日本語・英語の両方にあり、プレースホルダーがそろっているか、「iPad」「タップ」を含む文言すべてに Mac 版があるか、2つのターゲットが `Shared/` とそれぞれの練習欄をビルドするかを確かめます。`TYPLE_R` に typle-r の手元のフォルダーを指定すると、公式パックのカタログ（`catalog.json`）が typle-r の `src/lib/packs` から作ったものと同じか、ローマ字の表（`romaji.json`）が `src/lib/romajiTable.json` と同じかも確かめます。指定しなければ、このテストは飛ばします。
 - サンプルデータ（`-TypleDemo YES`、`Shared/Support/DemoData.swift`）で起動すると、各ページを実データに触れずに表示できます。Mac は Debug ビルドを `-TypleDemo YES -TypleSnapshot <ファイル>` で起動すると、ウインドウを PNG で保存して終わります。アプリは App Sandbox の中で動くため、保存先は `~/Library/Containers/io.github.sparklingstadt.typle/Data/tmp/` の下にします。
 
