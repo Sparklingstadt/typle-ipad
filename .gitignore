@@ -8,3 +8,5 @@
 build/
 DerivedData/
 xcuserdata/
+# macOS Finder
+.DS_Store
