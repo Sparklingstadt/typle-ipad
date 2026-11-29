@@ -12,6 +12,7 @@
 "settings.language.note" = "The language you choose is saved on this Mac.";
 "errors.localReadFailed" = "Cannot read the data saved on this Mac. The original data has not been changed.";
 "errors.localWriteFailed" = "Cannot save on this Mac. Check the free space and try again.";
+"input.note" = "This setting is saved on this Mac.";
 "mac.menu.settings" = "Settings…";
 "mac.menu.go" = "Go";
 "practice.writing.systemHint" = "Write with the trackpad's handwriting or another handwriting input. A match moves on to the next word.";

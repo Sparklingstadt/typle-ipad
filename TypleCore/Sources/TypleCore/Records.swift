@@ -15,13 +15,66 @@ public func recordsOfMode(_ records: [StoredRecord], _ mode: PracticeMode) -> [S
   records.filter { recordMode($0) == mode }
 }
 
-public func makeRecord(_ session: TypingSession, wordCount: Int, id: String, device: PracticeDevice?,
+/// Handwriting takes over the card; otherwise a started run keeps the mode it began in, like its device, and the recall
+/// choice applies from the next run. Handwriting never combines with recall (currentMode in src/lib/practiceView.ts).
+public func currentMode(writing: Bool, started: Bool, runMode: PracticeMode?, chosen: PracticeMode) -> PracticeMode {
+  writing ? .writing : started ? runMode ?? chosen : chosen
+}
+
+/// The most words a record keeps as missed, so that 10000 records of a list stay small.
+public let maxMissedWords = 20
+/// The most words a review of a list's weak words keeps as missed: every word its `weakRuns` runs can name.
+public let maxWeakReviewMissed = 200
+
+/// Whether `value` is a record's `missed`: up to `limit` words, each a non-empty text no longer than a list's words
+/// (`maxWordField`) and a count of 1 or more. Keys other than `word` and `count` are refused when read (MissedWord).
+public func isMissedWords(_ value: [MissedWord], limit: Int = maxMissedWords) -> Bool {
+  value.count <= limit && value.allSatisfy { !$0.word.isEmpty && $0.word.jsLength <= maxWordField && $0.count >= 1 }
+}
+
+/// The missed words of a finished run, to save with its record: most mistakes first, at most `limit`.
+public func missedWords(_ session: TypingSession, words: [Word], limit: Int = maxMissedWords) -> [MissedWord] {
+  var counts: [MissedWord] = []
+  for mistake in session.wordMistakes {
+    guard mistake.index >= 0, mistake.index < words.count else { continue }
+    let word = words[mistake.index].input
+    guard !word.isEmpty else { continue }
+    if let found = counts.firstIndex(where: { sameText($0.word, word) }) { counts[found].count += max(1, mistake.count) }
+    else { counts.append(MissedWord(word: word, count: max(1, mistake.count))) }
+  }
+  return Array(counts.stableSorted { $0.count > $1.count }.prefix(limit))
+}
+
+/// Whether `value` is a list's `weakReview`: a date that can be read, and up to `maxWeakReviewMissed` missed words.
+public func isWeakReview(_ value: WeakReview) -> Bool {
+  parseDate(value.date) != nil && (value.missed.map { isMissedWords($0, limit: maxWeakReviewMissed) } ?? true)
+}
+
+/// The weak review a finished practice of a list's weak words leaves on the list.
+public func weakReviewOf(_ session: TypingSession, words: [Word]) throws -> WeakReview {
+  guard let finishedAt = session.finishedAt else { throw TypleError("practiceIncomplete") }
+  let missed = missedWords(session, words: words, limit: maxWeakReviewMissed)
+  return WeakReview(date: isoString(Date(timeIntervalSince1970: finishedAt / 1000)), missed: missed.isEmpty ? nil : missed)
+}
+
+/// The lists with the weak review of the list `listId`; unchanged when the list is gone.
+public func setWeakReview(_ lists: [WordList], listId: String, review: WeakReview) -> [WordList] {
+  lists.map { list in
+    guard list.id == listId else { return list }
+    var list = list
+    list.weakReview = review
+    return list
+  }
+}
+
+public func makeRecord(_ session: TypingSession, words: [Word], id: String, device: PracticeDevice?,
                        mode: PracticeMode = .normal) throws -> StoredRecord {
   guard let finishedAt = session.finishedAt, session.startedAt != nil else { throw TypleError("practiceIncomplete") }
   let result = sessionResult(session)
+  let missed = missedWords(session, words: words)
   return StoredRecord(id: id, time: result.time, date: isoString(Date(timeIntervalSince1970: finishedAt / 1000)),
-                      mistakes: result.mistakes, accuracy: result.accuracy, device: device, wordCount: wordCount,
-                      mode: mode == .normal ? nil : mode.rawValue)
+                      mistakes: result.mistakes, accuracy: result.accuracy, device: device, wordCount: words.count,
+                      mode: mode == .normal ? nil : mode.rawValue, missed: missed.isEmpty ? nil : missed)
 }
 
 /// Adds a record once: sending the same record id again leaves the list as it is.

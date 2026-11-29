@@ -2,16 +2,28 @@ import SwiftUI
 import TypleCore
 import UniformTypeIdentifiers
 
-/// Creating or editing a list, as a page like /create and /edit/<id> (src/components/WordListEditor.tsx). An empty
+/// Creating or editing a list, as a page like /create and /edit?list=<id> (src/components/WordListEditor.tsx). An empty
 /// 入力する文字 means the same as the word shown, and whitespace in words is kept, since it can be meant to be typed.
+/// A new list chooses no pack: it goes to `packId` (a pack's 「リストを追加」) while that is a pack of one's own, or starts a
+/// pack of its own named after it. An edited list can move to another pack of one's own, or to a new one.
 struct ListEditorView: View {
   @Environment(AppModel.self) private var app
   let listId: String?
+  /// The pack a new list is added to (`/create?pack=<id>`).
+  var packId: String? = nil
 
   private typealias Row = ListEditorRow
   private typealias Field = ListEditorField
 
   @State private var name = ""
+  /// The pack chosen, or nil for a new pack named after the list.
+  @State private var chosenPack: String?
+  /// The level, such as 初級: one at most, empty for none.
+  @State private var level = ""
+  @State private var savedPack: String?
+  @State private var savedLevel = ""
+  /// A refused save of the name or level, shown on its field until the name, pack or level change.
+  @State private var failure: (key: String, name: String, pack: String?, level: String)?
   @State private var rows: [Row] = []
   @State private var saved: (String, [Word])?
   /// The Handwriting mark being edited, and as it was when loaded or saved.
@@ -25,17 +37,39 @@ struct ListEditorView: View {
   @State private var saving = false
   @State private var confirmDiscard = false
   @State private var loaded = false
+  /// The id of a new list, kept however many times saving is retried.
+  @State private var draftId = randomId()
   @FocusState private var focus: Field?
 
   private var original: WordList? { listId.flatMap { id in app.lists.first { $0.id == id } } }
+  private var originalPack: WordPack? { original.flatMap { list in app.packs.first { $0.id == list.packId } } }
   private var words: [Word] { rows.map(\.word) }
-  private var changed: Bool { saved.map { $0.0 != name || $0.1 != words || savedWriting != writing } ?? false }
+  private var changed: Bool {
+    saved.map { $0.0 != name || $0.1 != words || savedWriting != writing || savedPack != chosenPack || savedLevel != level } ?? false
+  }
+  /// The pack a list moving away leaves without lists, which is then deleted.
+  private var lonePack: WordPack? { original.flatMap { loneListPack(app.library, $0.packId) } }
+  private var leavingLonePack: Bool { lonePack != nil && chosenPack != original?.packId }
+  private var failureShown: String? {
+    guard let failure, failure.name == name, failure.pack == chosenPack else { return nil }
+    return failure.key
+  }
+  private var duplicateName: Bool { failureShown == "listNameDuplicate" }
+  private var levelError: String? {
+    guard let key = failureShown, key == "levelsConflict" || key == "tooManyLevels", failure?.level == level else { return nil }
+    return errorText(TypleError(key))
+  }
 
   var body: some View {
     VStack(spacing: 0) {
       if listId != nil && original == nil && loaded {
         PageScroll {
-          Text(L("wordLists.page.notFound")).font(.system(size: 14)).padding(24).frame(maxWidth: .infinity, alignment: .leading).card()
+          ScreenNotice(text: L("wordLists.page.notFound"), link: (L("wordLists.page.title"), { app.navigate(.lists) }))
+        }
+      } else if let pack = originalPack, pack.isFollowed {
+        // The lists of a followed pack are not edited: the notice replaces the editor, with the way back.
+        PageScroll {
+          ScreenNotice(text: errorText(TypleError("packFollowed")), link: (L("wordLists.page.title"), { app.navigate(.packs(pack: pack.id, list: nil)) }))
         }
       } else {
         editor
@@ -71,8 +105,7 @@ struct ListEditorView: View {
           .padding(14).frame(maxWidth: .infinity, alignment: .leading)
           .callout(.destructive)
       }
-      nameCard
-      WritingMarkCard(writing: $writing)
+      basicsCard
       wordsCard
       if let original, !original.records.isEmpty, original.words.count != words.count, currentRecordCount(original) > 0 {
         Text(L("wordLists.editor.recount", original.words.count, words.count, currentRecordCount(original)))
@@ -91,30 +124,89 @@ struct ListEditorView: View {
     return L("wordLists.page.editDescription", original.words.count, practice)
   }
 
-  private var nameCard: some View {
+  /// WordListBasics: where the list goes, its name, its level and whether it is for Handwriting.
+  private var basicsCard: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 4) {
-        Text(L("wordLists.editor.name")).font(.system(size: 14, weight: .semibold))
-        Text("*").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.destructive)
+      if original == nil, let chosenPack, let pack = app.ownPacks.first(where: { $0.id == chosenPack }) {
+        Text(L("wordLists.editor.addingTo", pack.name)).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground).padding(.bottom, 8)
       }
+      if original != nil { packField }
+      label(L("wordLists.editor.name"), required: true)
       TextField("", text: $name)
         .font(.system(size: 14))
-        .textFieldStyle(.plain)
+        .plainInput()
         .focused($focus, equals: .name)
         .padding(.horizontal, 12)
         .frame(height: 44)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.md))
-        .outlined(radius: Radius.md, color: nameError == nil ? Palette.input : Palette.destructive)
+        .outlined(radius: Radius.md, color: nameError == nil && !duplicateName ? Palette.input : Palette.destructive)
         .submitLabel(.next)
         .onSubmit { focus = rows.first.map { .display($0.id) } }
+        .accessibilityLabel(L("wordLists.editor.name"))
       if let nameError {
-        Text(nameError).font(.system(size: 12)).foregroundStyle(Palette.destructive)
-      } else {
-        Text(L("wordLists.editor.nameHelp")).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground)
+        FieldErrorText(text: nameError)
+      } else if duplicateName {
+        FieldErrorText(text: errorText(TypleError("listNameDuplicate")))
       }
+      Text(L("wordLists.editor.nameHelp")).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground)
+      // LevelFields: one optional level.
+      label(L("wordLists.editor.levels"), required: false).padding(.top, 8)
+      InputBox(placeholder: L("wordLists.editor.levelPlaceholder"), text: Binding(get: { level }, set: { level = String($0.prefix(maxLevel)) }),
+               invalid: levelError != nil)
+        .accessibilityLabel(L("wordLists.editor.levels"))
+      if let levelError { FieldErrorText(text: levelError) }
+      Text(L("wordLists.editor.levelsHelp")).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground)
+      WritingMarkCard(writing: $writing, embedded: true).padding(.top, 8)
     }
     .padding(24)
     .card()
+  }
+
+  /// The pack of an edited list: the packs of one's own, or a new pack named after the list.
+  @ViewBuilder
+  private var packField: some View {
+    label(L("wordLists.editor.pack"), required: false)
+    Menu {
+      Picker(L("wordLists.editor.pack"), selection: $chosenPack) {
+        ForEach(app.ownPacks) { pack in Text(pack.name).tag(String?.some(pack.id)) }
+        Text(L("wordLists.editor.newPack")).tag(String?.none)
+      }
+      .menuPicker()
+    } label: {
+      HStack {
+        Text(chosenPack.flatMap { id in app.ownPacks.first { $0.id == id }?.name } ?? L("wordLists.editor.newPack"))
+          .foregroundStyle(Palette.foreground).lineLimit(1)
+        Spacer()
+        Image(systemName: "chevron.up.chevron.down").font(.system(size: 11)).foregroundStyle(Palette.mutedForeground)
+      }
+      .font(.system(size: 14))
+      .padding(.horizontal, 12)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.md))
+      .outlined(radius: Radius.md, color: Palette.input)
+      .contentShape(Rectangle())
+    }
+    .plainMenu()
+    .frame(maxWidth: .infinity)
+    .accessibilityLabel(L("wordLists.editor.pack"))
+    if leavingLonePack, let lonePack {
+      Label(L("wordLists.editor.packWillBeDeleted", lonePack.name), systemImage: "info.circle")
+        .labelStyle(TightLabelStyle())
+        .font(.system(size: 13))
+        .foregroundStyle(Palette.amber)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.amberSoft, in: RoundedRectangle(cornerRadius: Radius.lg))
+    }
+    Text(L("wordLists.editor.packHelp")).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground).padding(.bottom, 8)
+  }
+
+  private func label(_ text: String, required: Bool) -> some View {
+    HStack(spacing: 2) {
+      Text(text).font(.system(size: 14, weight: .semibold))
+      if required { Text("*").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.destructive) }
+    }
   }
 
   private var wordsCard: some View {
@@ -170,16 +262,22 @@ struct ListEditorView: View {
   private func load() {
     guard !loaded else { return }
     loaded = true
+    // A pack that is gone, or followed, is not offered: the list then starts a pack of its own.
+    let wanted = original?.packId ?? packId
+    chosenPack = app.ownPacks.contains { $0.id == wanted } ? wanted : nil
     if let original {
       name = original.name
       rows = original.words.map(Row.init(editing:))
       writing = original.writing
+      level = original.levels?.first ?? ""
     } else {
       rows = [Row.empty]
       focus = .name
     }
     saved = (name, words)
     savedWriting = writing
+    savedPack = chosenPack
+    savedLevel = level
   }
 
   private func leave() {
@@ -242,6 +340,7 @@ struct ListEditorView: View {
 
   private func save() {
     errorMessage = nil
+    failure = nil
     nameError = nil
     rowErrors = [:]
     // Every row is checked and saved, as in the web app: an empty row has no word shown, so it must be filled in or
@@ -257,21 +356,41 @@ struct ListEditorView: View {
       errorMessage = L("wordLists.editor.errorCount", rowErrors.count + (nameError == nil ? 0 : 1))
       return
     }
-    let list = WordList(id: original?.id ?? randomId(), name: name,
-                        words: rows.map(\.saved),
+    // The category and tags are the pack's, so the list carries none.
+    let list = WordList(id: original?.id ?? draftId, name: name, words: rows.map(\.saved),
                         records: original?.records ?? [], createdAt: original?.createdAt ?? isoString(Date()),
-                        // The iPad and Mac editors do not edit these yet, so they stay as saved.
-                        category: original?.category, tags: original?.tags, group: original?.group, levels: original?.levels,
-                        packId: original?.packId, writing: writing)
+                        levels: level.trimmed.isEmpty ? nil : [level], writing: writing)
+    let editing = original != nil
+    let pack = chosenPack
     saving = true
     Task {
       do {
-        try await app.saveList(list, editing: original != nil)
+        var target: String?
+        try await app.updateLibrary { library in
+          let next = try saveListInPack(library, list, packId: pack, editing: editing)
+          target = next.lists.first { $0.id == list.id }?.packId
+          return next
+        }
         saved = (name, words)
         savedWriting = writing
-        app.navigate(.lists)
+        savedPack = chosenPack
+        savedLevel = level
+        // The list's pack, possibly a new one, is opened so the row is there to return to.
+        if editing {
+          app.notify(L("wordLists.page.updated", name.trimmed))
+          app.navigate(.packs(pack: target, list: list.id))
+        } else {
+          app.notify(L("wordLists.page.created", name.trimmed))
+          app.navigate(.packs(pack: target, list: nil))
+        }
       } catch {
-        errorMessage = errorText(error)
+        let key = (error as? TypleError)?.key
+        if let key, ["listNameDuplicate", "levelsConflict", "tooManyLevels"].contains(key) {
+          failure = (key, name, chosenPack, level)
+          if key == "listNameDuplicate" { focus = .name }
+        } else {
+          errorMessage = errorText(error)
+        }
       }
       saving = false
     }

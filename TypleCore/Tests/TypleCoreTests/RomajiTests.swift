@@ -88,6 +88,8 @@ final class RomajiTests: XCTestCase {
     XCTAssertTrue(s.missed)
     XCTAssertEqual(s.mistakes, 1)
     XCTAssertEqual(s.pendingKana, "sh")
+    XCTAssertEqual(s.wordMistakes.first?.position, 0)
+    XCTAssertEqual(s.wordMistakes.first?.typed, "x")
     s = typeKeys(list, "a", s)
     XCTAssertEqual(s.finishedAt, 100)
     XCTAssertFalse(s.missed)
@@ -119,13 +121,12 @@ final class RomajiTests: XCTestCase {
     XCTAssertEqual(typeKeys(list, "o", next).romajiTyped, "")
   }
 
-  func testDeletingDropsThePendingKeys() {
+  // Only correct kana are in the field, so deleting has nothing to take back (typle-r's typeInput).
+  func testDeletingDoesNothing() {
     let list = words("かんじ")
-    var s = typeKeys(list, "kan")
+    let s = typeKeys(list, "kan")
     XCTAssertEqual(s.pendingKana, "n")
-    s = typeInput(s, words: list, value: "", now: 100)
-    XCTAssertEqual(s.input, "")
-    XCTAssertEqual(s.pendingKana, "")
+    XCTAssertEqual(typeInput(s, words: list, value: "", now: 100), s)
   }
 
   func testCandidates() {
@@ -151,11 +152,12 @@ final class RomajiTests: XCTestCase {
     XCTAssertNil(romajiGuide("漢字", position: 0, typed: "", pending: ""))
   }
 
-  func testOtherWordsAreTypedAsBefore() {
+  func testOtherWordsKeepOnlyCorrectCharacters() {
     let list = words("go")
     let s = typeInput(TypingSession(), words: list, value: "gx", now: 100)
-    XCTAssertEqual(s.input, "gx")
+    XCTAssertEqual(s.input, "g")
     XCTAssertEqual(s.mistakes, 1)
+    XCTAssertTrue(s.missed)
   }
 }
 

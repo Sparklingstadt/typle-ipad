@@ -24,10 +24,13 @@ struct NavList: View {
       ]),
       (L("nav.groups.wordLists"), [
         Item(route: .lists, title: L("nav.links.edit"), icon: "list.bullet"),
-        Item(route: .createList, title: L("nav.links.create"), icon: "plus"),
+        Item(route: .words(listId: nil), title: L("nav.links.words"), icon: "tablecells"),
+        Item(route: .createPack, title: L("nav.links.create"), icon: "plus"),
       ]),
       (L("nav.groups.settings"), [
         Item(route: .general, title: L("nav.links.general"), icon: "gearshape"),
+        Item(route: .input, title: L("nav.links.input"), icon: "character.cursor.ibeam"),
+        Item(route: .interests, title: L("nav.links.interests"), icon: "sparkles"),
         Item(route: .devices, title: L("nav.links.devices"), icon: "desktopcomputer"),
       ]),
     ]

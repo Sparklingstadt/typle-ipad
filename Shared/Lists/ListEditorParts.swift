@@ -4,6 +4,8 @@ import TypleCore
 /// Whether the list is for Handwriting, and the language its words are written in.
 struct WritingMarkCard: View {
   @Binding var writing: WritingMark?
+  /// Drawn inside another card (the list's basics) instead of a card of its own.
+  var embedded = false
 
   /// The names of the recognition languages in their own language, the same in every display language (as the web app
   /// shows them).
@@ -37,8 +39,9 @@ struct WritingMarkCard: View {
         }
       }
     }
-    .padding(24)
-    .card()
+    .padding(embedded ? 0 : 24)
+    .background { if !embedded { RoundedRectangle(cornerRadius: Radius.xl).fill(Palette.card) } }
+    .overlay { if !embedded { RoundedRectangle(cornerRadius: Radius.xl).strokeBorder(Palette.border) } }
   }
 }
 

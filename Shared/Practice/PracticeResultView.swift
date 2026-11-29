@@ -2,7 +2,8 @@ import SwiftUI
 import TypleCore
 
 /// The result of a finished run (src/components/Practice/PracticeResult.tsx). Ranks use the same order as the best
-/// records, so only rank 1 is shown as an improvement, and only runs at this word count are compared.
+/// records, so only rank 1 is shown as an improvement, and only runs at this word count are compared. A review (only
+/// the words missed last time, or the list's weak words) is compared with nothing and not recorded.
 struct PracticeResultView: View {
   @Environment(AppModel.self) private var app
   var list: WordList
@@ -12,18 +13,32 @@ struct PracticeResultView: View {
   var mode = PracticeMode.normal
   var record: StoredRecord?
   var saveState: SaveState
+  var review: ReviewKind? = nil
   var onRestart: () -> Void
+  /// Practises the given words of the run again, as a review.
+  var onReview: ([Word]) -> Void
   var onRetry: () -> Void
   var onChooseList: () -> Void
 
   var body: some View {
     let result = sessionResult(session)
     let compared = compareRun(record, list.records, wordCount: list.words.count, saved: saveState == .saved, mode: mode)
-    let isBest: Bool = { if case .best = compared.kind { return true } else { return false } }()
-    let faster: Bool = { if case .best(let difference) = compared.kind { return difference < 0 } else { return false } }()
+    let isBest: Bool = { if review == nil, case .best = compared.kind { return true } else { return false } }()
+    let faster: Bool = { if isBest, case .best(let difference) = compared.kind { return difference < 0 } else { return false } }()
+    let mistakes = session.wordMistakes.filter { list.words.indices.contains($0.index) }
+    let missed = mistakes.map { list.words[$0.index] }
     VStack(alignment: .leading, spacing: 20) {
       HStack(spacing: 12) {
         Text(L("practice.result.title")).font(.system(size: 26, weight: .bold))
+        if mode == .recall {
+          Label(L("practice.recall.resultHeading"), systemImage: "brain")
+            .font(.system(size: 13, weight: .bold))
+            .labelStyle(TightLabelStyle())
+            .foregroundStyle(Palette.primary)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Palette.primary.opacity(0.1), in: Capsule())
+        }
         if mode == .writing {
           Text(L("practice.mode.writing"))
             .font(.system(size: 13, weight: .bold))
@@ -44,7 +59,7 @@ struct PracticeResultView: View {
       }
       HStack(spacing: 12) {
         tile(L("practice.result.time"), Format.seconds(result.time), unit: L("practice.result.seconds"),
-             note: note(compared.kind), good: isBest, icon: faster ? "chart.line.downtrend.xyaxis" : nil)
+             note: review == nil ? note(compared.kind) : "", good: isBest, icon: faster ? "chart.line.downtrend.xyaxis" : nil)
         tile(L("practice.result.accuracy"), Format.number(result.accuracy, digits: 2), unit: "%",
              note: L(mode == .writing ? "practice.result.writingMistakes" : "practice.result.mistakes", result.mistakes))
         // Handwriting judges whole words, so it has no keys per minute.
@@ -52,10 +67,15 @@ struct PracticeResultView: View {
           tile(L("practice.result.speed"), typingSpeed(session, now: 0).map { "\($0)" } ?? "—", unit: L("practice.result.speedUnit"),
                note: L("practice.result.correct", session.attempts - session.mistakes))
         }
-        tile(L("practice.result.words"), "\(list.words.count)", unit: L("practice.result.wordUnit"), note: Format.device(device), icon: "keyboard")
+        tile(L("practice.result.missed.tile"), "\(missed.count)", unit: L("practice.result.missed.of", list.words.count), note: Format.device(device), icon: "keyboard")
       }
+      // The tiles share the height of the tallest, and no more.
+      .fixedSize(horizontal: false, vertical: true)
       Group {
         switch saveState {
+        case _ where review != nil && saveState != .failed:
+          Text(L(review == .weak && mode != .writing ? "practice.result.reviewNoteWeak" : "practice.result.reviewNote"))
+            .foregroundStyle(Palette.mutedForeground)
         case .failed:
           VStack(alignment: .leading, spacing: 10) {
             Label(L("practice.result.saveFailed"), systemImage: "exclamationmark.circle").foregroundStyle(Palette.destructive)
@@ -71,7 +91,7 @@ struct PracticeResultView: View {
       }
       .font(.system(size: 14))
       .labelStyle(TightLabelStyle())
-      HStack(spacing: 8) {
+      FlowLayout(spacing: 8, lineSpacing: 8, alignment: .leading) {
         Button(action: onRestart) {
           HStack(spacing: 8) {
             Label(L("practice.result.again"), systemImage: "arrow.counterclockwise")
@@ -81,12 +101,17 @@ struct PracticeResultView: View {
         }
         .buttonStyle(.typle(.primary, size: .lg))
         .keyboardShortcut(.return, modifiers: [])
+        if !missed.isEmpty {
+          Button { onReview(missed) } label: { Label(L("practice.result.missed.review", missed.count), systemImage: "repeat") }
+            .buttonStyle(.typle(.outline, size: .lg))
+        }
         Button(L("practice.result.chooseList"), action: onChooseList).buttonStyle(.typle(.outline, size: .lg))
         Button { app.navigate(.records) } label: {
           HStack(spacing: 6) { Text(L("practice.result.viewRecords")); Image(systemName: "arrow.right").font(.system(size: 12)) }
         }
         .buttonStyle(.typle(.ghost, size: .lg))
       }
+      MissedWordsView(words: list.words, mistakes: mistakes, writing: mode == .writing)
     }
     .padding(.horizontal, 24)
     .padding(.top, 28)
@@ -123,5 +148,70 @@ struct PracticeResultView: View {
     .padding(.vertical, 14)
     .outlined()
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// The words that went wrong in the run (src/components/Practice/MissedWords.tsx): the word, its meaning, how it first
+/// went wrong and how many times. A run without any says so in one line.
+struct MissedWordsView: View {
+  var words: [Word]
+  var mistakes: [WordMistake]
+  var writing: Bool
+
+  var body: some View {
+    if mistakes.isEmpty {
+      Text(L("practice.result.missed.none")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
+    } else {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(L("practice.result.missed.title")).font(.system(size: 16, weight: .bold)).accessibilityAddTraits(.isHeader)
+        VStack(spacing: 0) {
+          Hairline()
+          ForEach(mistakes.indices, id: \.self) { index in
+            if index > 0 { Hairline() }
+            row(mistakes[index], words[mistakes[index].index])
+          }
+          Hairline()
+        }
+      }
+    }
+  }
+
+  private func row(_ mistake: WordMistake, _ word: Word) -> some View {
+    let meaning = word.annotation.isEmpty ? "" : wordMeaning(display: word.display, annotation: word.annotation)
+    return HStack(alignment: .firstTextBaseline, spacing: 16) {
+      wordText(mistake, word).frame(width: 224, alignment: .leading)
+      Text(meaning).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground).frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+      Text(how(mistake)).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
+      Text(mistake.count > 0 ? L("practice.result.missed.count", mistake.count) : "")
+        .font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(Palette.destructive)
+        .frame(width: 64, alignment: .trailing)
+    }
+    .padding(.vertical, 12)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// The display text when it differs, then the text to type with the character the first wrong key should have been
+  /// marked (Handwriting shows the display text only).
+  private func wordText(_ mistake: WordMistake, _ word: Word) -> Text {
+    let display = word.display != word.input ? Text(word.display + " ").font(.system(size: 18)) : Text("")
+    if writing { return display + (word.display == word.input ? Text(word.input).font(.system(size: 18, design: .monospaced)) : Text("")) }
+    let characters = word.input.unicodeScalars.map(String.init)
+    let font = Font.system(size: 18, design: .monospaced)
+    guard let position = mistake.position, position < characters.count else { return display + Text(word.input).font(font) }
+    return display
+      + Text(characters[..<position].joined()).font(font)
+      + Text(characters[position]).font(font).foregroundColor(Palette.destructive).underline(true, color: Palette.destructive)
+      + Text(characters[(position + 1)...].joined()).font(font)
+  }
+
+  private func how(_ mistake: WordMistake) -> String {
+    if mistake.skipped { return L("practice.result.missed.skipped") }
+    if mistake.revealed { return L("practice.result.missed.revealed") }
+    guard let typed = mistake.typed else { return "" }
+    if writing { return L("practice.result.missed.wrote", typed) }
+    // A space or another blank key is named, as it would be invisible.
+    let key = typed.unicodeScalars.count == 1 && typed.unicodeScalars.first!.properties.isWhitespace ? L("practice.result.missed.space") : typed
+    return L("practice.result.missed.typed", (mistake.position ?? 0) + 1, key)
   }
 }

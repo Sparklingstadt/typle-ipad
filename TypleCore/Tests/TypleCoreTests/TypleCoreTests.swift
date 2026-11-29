@@ -79,7 +79,7 @@ final class RecordTests: XCTestCase {
     session.finishedAt = 3_500
     session.attempts = 4
     session.mistakes = 1
-    let record = try makeRecord(session, wordCount: 2, id: "r1", device: PracticeDevice(id: "d1", name: "iPad"))
+    let record = try makeRecord(session, words: [Word(display: "a", input: "a"), Word(display: "b", input: "b")], id: "r1", device: PracticeDevice(id: "d1", name: "iPad"))
     XCTAssertEqual(record.time, 2.5)
     XCTAssertEqual(record.accuracy, 75)
     XCTAssertEqual(record.date, "1970-01-01T00:00:03.500Z")
@@ -87,7 +87,7 @@ final class RecordTests: XCTestCase {
     let once = try addRecord([list], listId: "l", record: record)
     XCTAssertEqual(try addRecord(once, listId: "l", record: record), once)
     XCTAssertThrowsError(try addRecord([], listId: "l", record: record)) { XCTAssertEqual($0 as? TypleError, TypleError("recordListDeleted")) }
-    XCTAssertThrowsError(try makeRecord(TypingSession(), wordCount: 1, id: "x", device: nil))
+    XCTAssertThrowsError(try makeRecord(TypingSession(), words: [Word(display: "a", input: "a")], id: "x", device: nil))
   }
 
   func testBestComparesCurrentWordCount() {
@@ -161,17 +161,11 @@ final class WordListTests: XCTestCase {
     XCTAssertEqual(result.lists.count, 3)
   }
 
-  // Records of the recall mode keep their `mode` through a read and a save, in both stored forms.
-  func testRecallModeSurvivesLocalAndAccountRoundTrip() throws {
+  // Records of the recall mode keep their `mode` through a read and a save.
+  func testRecallModeSurvivesARoundTrip() throws {
     let records = #"[{"id":"r1","time":5,"date":"2026-01-01T00:00:00.000Z","wordCount":1,"mode":"recall"},{"id":"r2","time":9,"date":"2026-01-02T00:00:00.000Z","wordCount":1}]"#
     let lists = #"[{"id":"x","name":"X","createdAt":"2026-01-01","words":[{"display":"a","input":"a","annotation":""}],"records":\#(records)}]"#
-    let account = try decodeAccountWorkspace(Data(#"{"lists":\#(lists),"devices":[],"revision":1,"accountId":"github:1"}"#.utf8))
-    XCTAssertEqual(account.document.lists[0].records[0].mode, "recall")
-    let accountBody = String(decoding: try encodeAccountWorkspace(account), as: UTF8.self)
-    XCTAssertEqual(accountBody.components(separatedBy: #""mode":"recall""#).count, 2, accountBody)
-    XCTAssertEqual(accountBody.components(separatedBy: #""mode""#).count, 2, accountBody)
-
-    let local = try decodeWorkspaceFile(Data(#"{"version":1,"accountId":"guest","revision":0,"lists":\#(lists),"devices":[]}"#.utf8), accountId: "guest")
+    let local = try decodeWorkspaceFile(Data(#"{"version":1,"accountId":"guest","revision":0,"lists":\#(lists),"packs":[],"devices":[]}"#.utf8), accountId: "guest")
     XCTAssertEqual(local.lists[0].records[0].mode, "recall")
     let localBody = String(decoding: try encodeWorkspaceFile(local), as: UTF8.self)
     XCTAssertEqual(localBody.components(separatedBy: #""mode":"recall""#).count, 2, localBody)
@@ -197,108 +191,81 @@ final class WordListTests: XCTestCase {
     XCTAssertNil(listRanking(onlyRecall).lastPracticed)
   }
 
-  // The category and tags (v0.78.0) are kept through a read, a save, an edit and a copy, and left out when there are none.
+  // The category and tags (v0.78.0) belong to the pack since packs: a list carries them only as the screens see it.
   func testCategoryAndTags() throws {
-    let answer = #"{"lists":[{"id":"x","name":"X","category":"プログラミング","tags":["Go","CLI"],"createdAt":"2026-01-01","words":[{"display":"a","input":"a","annotation":""}],"records":[]},{"id":"y","name":"Y","createdAt":"2026-01-01","words":[{"display":"a","input":"a","annotation":""}],"records":[]}],"devices":[],"revision":1,"accountId":"github:1"}"#
-    let decoded = try decodeAccountWorkspace(Data(answer.utf8))
-    XCTAssertEqual(decoded.document.lists[0].category, "プログラミング")
-    XCTAssertEqual(decoded.document.lists[0].tags, ["Go", "CLI"])
-    let body = String(decoding: try encodeAccountWorkspace(decoded), as: UTF8.self)
+    let saved = #"{"version":1,"accountId":"g","revision":1,"devices":[],"packs":[{"id":"p","name":"X","category":"プログラミング","tags":["Go","CLI"],"createdAt":"2026-01-01"}],"lists":[{"id":"x","name":"X","packId":"p","createdAt":"2026-01-01","words":[{"display":"a","input":"a","annotation":""}],"records":[]}]}"#
+    let decoded = try decodeWorkspaceFile(Data(saved.utf8), accountId: "g")
+    XCTAssertNil(decoded.lists[0].category)
+    let view = viewLists(decoded.document.library)
+    XCTAssertEqual(view[0].category, "プログラミング")
+    XCTAssertEqual(view[0].tags, ["Go", "CLI"])
+    let body = String(decoding: try encodeWorkspaceFile(decoded), as: UTF8.self)
     XCTAssertTrue(body.contains(#""tags":["Go","CLI"]"#), body)
     XCTAssertEqual(body.components(separatedBy: "category").count, 2, body)
-    var edited = decoded.document.lists[0]
+    var edited = view[0]
     edited.category = " 語学 "
     edited.tags = [" Go", "go", ""]
-    let saved = try saveList(decoded.document.lists, edited, editing: true)
-    XCTAssertEqual(saved[0].category, "語学")
-    XCTAssertEqual(saved[0].tags, ["Go"])
-    let copy = try duplicateList(saved, id: "x", copyId: "z", suffix: { _ in "（コピー）" }).copy
+    let library = try saveViewList(decoded.document.library, edited, editing: true)
+    XCTAssertEqual(library.packs[0].category, "語学")
+    XCTAssertEqual(library.packs[0].tags, ["Go"])
+    let copy = try duplicateListInLibrary(library, id: "x", copyId: "z", suffix: { _ in "（コピー）" }).copy
     XCTAssertEqual(copy.tags, ["Go"])
-    XCTAssertTrue(matchesQuery(saved[0], "語学"))
-    // Every official list has the labels of its official pack (since typle-r v0.101.1).
-    XCTAssertEqual(officialLists().filter { $0.category != nil && !($0.tags ?? []).isEmpty }.count, 320)
+    XCTAssertTrue(matchesQuery(viewLists(library)[0], "語学"))
+    // Every official pack has labels (since typle-r v0.101.1).
+    XCTAssertEqual(officialPacks().filter { $0.pack.category != nil && !($0.pack.tags ?? []).isEmpty }.count, 80)
     XCTAssertThrowsError(try validateLists([WordList(id: "a", name: "A", words: words, createdAt: "x", tags: [String(repeating: "t", count: 51)])]))
   }
 
-  // The group and levels (v0.79.0) are kept through a read and a save; a copy leaves them out.
+  // The group is the pack's name; the level stays on the list, and a copy leaves it out.
   func testGroupAndLevels() throws {
-    let answer = #"{"lists":[{"id":"x","name":"X","group":"Linuxコマンド","levels":["基本","初級"],"createdAt":"2026-01-01","words":[{"display":"a","input":"a","annotation":""}],"records":[]}],"devices":[],"revision":1,"accountId":"github:1"}"#
-    let decoded = try decodeAccountWorkspace(Data(answer.utf8))
-    XCTAssertEqual(decoded.document.lists[0].group, "Linuxコマンド")
-    XCTAssertEqual(decoded.document.lists[0].levels, ["基本", "初級"])
-    let body = String(decoding: try encodeAccountWorkspace(decoded), as: UTF8.self)
-    XCTAssertTrue(body.contains(#""levels":["基本","初級"]"#), body)
-    XCTAssertNil(try duplicateList(decoded.document.lists, id: "x", copyId: "z", suffix: { _ in "（コピー）" }).copy.group)
-    // The official lists come from the official packs, which hold the groups; the levels stay on the lists.
-    XCTAssertEqual(officialLists().filter { $0.group != nil }.count, 0)
-    XCTAssertEqual(officialLists().filter { $0.levels != nil }.count, 302)
+    let saved = #"{"version":1,"accountId":"g","revision":1,"devices":[],"packs":[{"id":"p","name":"Linuxコマンド","createdAt":"2026-01-01"}],"lists":[{"id":"x","name":"X","packId":"p","levels":["基本","初級"],"createdAt":"2026-01-01","words":[{"display":"a","input":"a","annotation":""}],"records":[]}]}"#
+    let decoded = try decodeWorkspaceFile(Data(saved.utf8), accountId: "g")
+    // Several levels an older app saved become one.
+    XCTAssertEqual(decoded.lists[0].levels, ["基本・初級"])
+    XCTAssertEqual(viewLists(decoded.document.library)[0].group, "Linuxコマンド")
+    let body = String(decoding: try encodeWorkspaceFile(decoded), as: UTF8.self)
+    XCTAssertTrue(body.contains(#""levels":["基本・初級"]"#), body)
+    XCTAssertNil(try duplicateListInLibrary(decoded.document.library, id: "x", copyId: "z", suffix: { _ in "（コピー）" }).copy.levels)
+    let lists = officialPacks().flatMap(\.lists)
+    XCTAssertEqual(lists.filter { $0.levels != nil }.count, 302)
   }
 
   func testWorkspaceFileRoundTrip() throws {
-    let list = WordList(id: "1", name: "A", words: words, records: [StoredRecord(id: "r", time: 1.5, date: "2026-01-01T00:00:00.000Z", mistakes: 0, accuracy: 100, wordCount: 1)], createdAt: "2026-01-01")
-    let file = WorkspaceFile(accountId: "ipad:local", revision: 3, document: WorkspaceDocument(lists: [list], devices: [PracticeDevice(id: "d", name: " iPad ")]))
+    let list = WordList(id: "1", name: "A", words: words, records: [StoredRecord(id: "r", time: 1.5, date: "2026-01-01T00:00:00.000Z", mistakes: 0, accuracy: 100, wordCount: 1)], createdAt: "2026-01-01", packId: "p")
+    let library = Library(packs: [WordPack(id: "p", name: "A", createdAt: "2026-01-01")], lists: [list])
+    let file = WorkspaceFile(accountId: "ipad:local", revision: 3, document: WorkspaceDocument(library: library, devices: [PracticeDevice(id: "d", name: " iPad ")], interests: ["language"]))
     let decoded = try decodeWorkspaceFile(try encodeWorkspaceFile(file), accountId: "ipad:local")
     XCTAssertEqual(decoded.lists, [list])
+    XCTAssertEqual(decoded.packs, library.packs)
+    XCTAssertEqual(decoded.interests, ["language"])
     XCTAssertEqual(decoded.devices, [PracticeDevice(id: "d", name: "iPad")])
     XCTAssertThrowsError(try decodeWorkspaceFile(try encodeWorkspaceFile(file), accountId: "other"))
     XCTAssertThrowsError(try decodeWorkspaceFile(Data("{}".utf8), accountId: "ipad:local"))
     // Fields from link sharing are dropped, and unknown record fields do not fail the read.
-    let web = #"{"version":1,"accountId":"ipad:local","revision":0,"devices":[],"lists":[{"id":"x","name":"X","createdAt":"2026-01-01","shared":true,"shareId":"s","words":[{"display":"a","input":"a","annotation":""}],"records":[{"time":5,"date":"2024/09/22 10:05"}]}]}"#
+    let web = #"{"version":1,"accountId":"ipad:local","revision":0,"devices":[],"packs":[],"lists":[{"id":"x","name":"X","createdAt":"2026-01-01","shared":true,"shareId":"s","words":[{"display":"a","input":"a","annotation":""}],"records":[{"time":5,"date":"2024/09/22 10:05"}]}]}"#
     XCTAssertEqual(try decodeWorkspaceFile(Data(web.utf8), accountId: "ipad:local").lists[0].records[0].time, 5)
   }
 
-  func testAccountWorkspace() throws {
-    // As /api/workspace answers: an unknown field is ignored, and a record without the optional fields is read.
-    let answer = #"{"lists":[{"id":"x","name":"X","createdAt":"2026-01-01","extra":1,"words":[{"display":"a","input":"a","annotation":""}],"records":[{"time":5,"date":"2024/09/22 10:05"}]}],"devices":[{"id":"d","name":" iPad ","layout":""}],"revision":4,"accountId":"github:1"}"#
-    let decoded = try decodeAccountWorkspace(Data(answer.utf8))
-    XCTAssertEqual(decoded.accountId, "github:1")
-    XCTAssertEqual(decoded.revision, 4)
-    XCTAssertEqual(decoded.document.lists.map(\.id), ["x"])
-    XCTAssertEqual(decoded.document.lists[0].records[0].time, 5)
-    XCTAssertEqual(decoded.document.devices, [PracticeDevice(id: "d", name: "iPad")])
-
-    // A save is the whole document for the revision it changes, and reads back as it was.
-    let body = try encodeAccountWorkspace(decoded)
-    let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
-    XCTAssertEqual(Set(json.keys), ["lists", "devices", "revision", "accountId"])
-    XCTAssertEqual(json["revision"] as? Int, 4)
-    XCTAssertEqual(try decodeAccountWorkspace(body), decoded)
-
-    // An account that has saved nothing follows every official pack, which its first save keeps, without their words.
-    let empty = try decodeAccountWorkspace(Data(#"{"lists":[],"devices":[],"revision":0,"accountId":"github:1"}"#.utf8))
-    XCTAssertEqual(empty.document.packs?.count, officialPacks().count)
-    XCTAssertEqual(empty.document.lists.map(\.origin?.listId), officialLists().map(\.id))
-    XCTAssertEqual(empty.document.lists.map(\.words), officialLists().map(\.words))
-    XCTAssertEqual(empty.document.lists.map(\.writing), officialLists().map(\.writing))
-    XCTAssertTrue(empty.document.lists.allSatisfy(\.isFollowed))
-    XCTAssertEqual(empty.revision, 0)
-    let first = try XCTUnwrap(JSONSerialization.jsonObject(with: try encodeAccountWorkspace(empty)) as? [String: Any])
-    XCTAssertEqual((first["packs"] as? [Any])?.count, 80)
-    XCTAssertTrue((first["lists"] as? [[String: Any]])?.allSatisfy { ($0["words"] as? [Any])?.isEmpty == true } ?? false)
-
-    for invalid in ["{}", #"{"lists":[],"devices":[],"revision":-1,"accountId":"github:1"}"#,
-                    #"{"lists":[],"devices":[],"revision":1,"accountId":""}"#, #"{"error":"loginRequired"}"#] {
-      XCTAssertThrowsError(try decodeAccountWorkspace(Data(invalid.utf8))) { XCTAssertEqual($0 as? TypleError, TypleError("invalidServerData")) }
-    }
-    var tooLarge = decoded
-    tooLarge.document.lists[0].words = Array(repeating: Word(display: String(repeating: "a", count: 1000), input: String(repeating: "a", count: 100)), count: 1000)
-    XCTAssertThrowsError(try encodeAccountWorkspace(tooLarge)) { XCTAssertEqual($0 as? TypleError, TypleError("workspaceTooLarge")) }
-  }
-
-  func testOfficialAndInitialLists() {
-    let lists = officialLists()
+  func testOfficialAndStartingLibrary() throws {
+    let lists = officialPacks().flatMap(\.lists)
     // The official lists are in the order of typle-r's commands/manifest.json.
     XCTAssertEqual(lists.map(\.id).prefix(2), ["8f3cf116-1f9f-4579-a071-e600094b104d", "ef974a4b-3c7a-4eeb-9979-6721a0a1c81a"])
     XCTAssertEqual(lists.count, 320)
     XCTAssertEqual([lists[9].id, lists[10].id, lists.last?.id], ["arch-linux", "arch-linux-beginner", "japanese-sentences-advanced"])
-    XCTAssertNoThrow(try validateLists(lists))
     // The official lists that may be practised by handwriting keep their mark (typle-r v2.40.0).
     XCTAssertEqual(lists.first { $0.id == "chinese-hsk5-words-1" }?.writing, WritingMark(language: .zhHans))
-    // A device starts with the starter packs, which fit in a workspace with room to spare; all the lists would not.
-    let initial = initialLists()
-    XCTAssertEqual(Set(initial.compactMap { list in officialPacks().first { $0.lists.contains { $0.id == list.id } }?.catalogId }), Set(starterCatalogIds))
-    XCTAssertNoThrow(try encodeWorkspaceFile(WorkspaceFile(accountId: "ipad:local", revision: 1, document: WorkspaceDocument(lists: initial, devices: []))))
-    XCTAssertThrowsError(try encodeWorkspaceFile(WorkspaceFile(accountId: "ipad:local", revision: 1, document: WorkspaceDocument(lists: lists, devices: []))))
+    // A device starts following the starter packs.
+    let start = startingLibrary()
+    XCTAssertEqual(start.packs.compactMap(\.origin?.catalogId), starterCatalogIds)
+    XCTAssertTrue(start.packs.allSatisfy(\.isFollowed))
+    XCTAssertTrue(start.lists.allSatisfy { $0.origin != nil && !$0.words.isEmpty })
+    XCTAssertEqual(start.lists.count, starterPacks().flatMap(\.lists).count)
+    XCTAssertNoThrow(try validateLibrary(start))
+    // Every official pack followed fits in a workspace: their words are not saved.
+    var all = Library.empty
+    for entry in officialPacks() { all = try followPack(all, catalogId: entry.catalogId) }
+    XCTAssertEqual(all.lists.count, 320)
+    XCTAssertNoThrow(try encodeWorkspaceFile(WorkspaceFile(accountId: "ipad:local", revision: 1, document: WorkspaceDocument(library: all))))
   }
 }
 
@@ -349,100 +316,7 @@ final class WordFileTests: XCTestCase {
   }
 }
 
-final class PackTests: XCTestCase {
-  private let word = #"{"display":"a","input":"a","annotation":""}"#
-
-  /// An answer of /api/workspace since typle-r v2.1.0: the followed pack Vimコマンド（2） (pack-vim-beginner) with only
-  /// one of its lists, saved without words, and a pack of the account's own with two lists.
-  private func answer(extraPacks: String = "") -> Data {
-    Data(#"""
-    {"lists":[
-      {"id":"mine-1","name":"A","packId":"p-own","createdAt":"2026-01-01","words":[\#(word)],"records":[]},
-      {"id":"f:vim-intermediate","name":"old","packId":"p-vim","origin":{"listId":"vim-intermediate"},"createdAt":"2026-01-01","words":[],
-       "records":[{"id":"r","time":5,"date":"2026-01-02T00:00:00.000Z"}]},
-      {"id":"mine-2","name":"B","packId":"p-own","createdAt":"2026-01-01","words":[{"display":"b","input":"b","annotation":"","input_type":"code"}],"records":[]}
-    ],"packs":[
-      {"id":"p-own","name":"Mine","createdAt":"2026-01-01","shared":true},
-      {"id":"p-vim","name":"Vim","createdAt":"2026-01-01","origin":{"catalogId":"pack-vim-beginner","version":1,"followed":true}}\#(extraPacks)
-    ],"devices":[],"interests":["language"],"revision":3,"accountId":"github:1"}
-    """#.utf8)
-  }
-
-  func testFollowedPacksTakeTheirWordsFromTheCatalog() throws {
-    let decoded = try decodeAccountWorkspace(answer())
-    let lists = decoded.document.lists
-    // The followed pack's lists are the official ones, where its first list was; the one saved keeps its id and records.
-    XCTAssertEqual(lists.map(\.id), ["mine-1", "p-vim:vim-beginner", "f:vim-intermediate", "p-vim:vim-advanced", "mine-2"])
-    XCTAssertEqual(lists.map(\.words.count), [1, 38, 37, 37, 1])
-    XCTAssertEqual(lists[2].name, "Vimコマンド（中級）")
-    XCTAssertEqual(lists[2].levels, ["中級"])
-    XCTAssertEqual(lists[2].records.map(\.id), ["r"])
-    XCTAssertEqual(lists.map(\.isFollowed), [false, true, true, true, false])
-    XCTAssertEqual(lists[4].words[0].inputType, "code")
-    XCTAssertEqual(decoded.document.packs?.map(\.id), ["p-own", "p-vim"])
-
-    // A save sends the packs as they were read, with the followed lists without their words.
-    let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try encodeAccountWorkspace(decoded)) as? [String: Any])
-    let packs = try XCTUnwrap(body["packs"] as? [[String: Any]])
-    XCTAssertEqual(packs.map { $0["id"] as? String }, ["p-own", "p-vim"])
-    XCTAssertEqual(packs[0]["shared"] as? Bool, true)
-    XCTAssertEqual((packs[1]["origin"] as? [String: Any])?["followed"] as? Bool, true)
-    XCTAssertEqual(packs[1]["category"] as? String, "プログラミング")
-    let sent = try XCTUnwrap(body["lists"] as? [[String: Any]])
-    XCTAssertEqual(sent.map { ($0["words"] as? [Any])?.count }, [1, 0, 0, 0, 1])
-    XCTAssertEqual(sent.map { $0["packId"] as? String }, ["p-own", "p-vim", "p-vim", "p-vim", "p-own"])
-    XCTAssertEqual(((sent[4]["words"] as? [[String: Any]])?[0])?["input_type"] as? String, "code")
-    XCTAssertFalse(sent.contains { $0["group"] != nil || $0["category"] != nil || $0["tags"] != nil })
-  }
-
-  func testCopiesBeforeV0_98AreRemoved() throws {
-    let unfollowed = #",{"id":"p-old","name":"Old","createdAt":"2026-01-01","origin":{"catalogId":"pack-vim","version":1}}"#
-    let official = #",{"id":"pack-vim","name":"Vimコマンド","createdAt":"2026-01-01"}"#
-    let decoded = try decodeAccountWorkspace(answer(extraPacks: unfollowed + official))
-    XCTAssertEqual(decoded.document.packs?.map(\.id), ["p-own", "p-vim"])
-  }
-
-  func testFollowedListsAreNotChanged() throws {
-    let lists = try decodeAccountWorkspace(answer()).document.lists
-    var edited = lists[1]
-    edited.name = "Mine now"
-    XCTAssertThrowsError(try saveList(lists, edited, editing: true)) { XCTAssertEqual($0 as? TypleError, TypleError("packFollowed")) }
-    XCTAssertThrowsError(try deleteList(lists, id: lists[1].id)) { XCTAssertEqual($0 as? TypleError, TypleError("packFollowed")) }
-    XCTAssertEqual(try deleteList(lists, id: "mine-1").map(\.id), lists.dropFirst().map(\.id))
-    // A copy is a list of the account's own, which a save puts in a pack of its own.
-    let copy = try duplicateList(lists, id: lists[1].id, copyId: "c", suffix: { _ in "（コピー）" }).copy
-    XCTAssertNil(copy.packId)
-    XCTAssertFalse(copy.isFollowed)
-    XCTAssertEqual(copy.words.count, 38)
-  }
-
-  func testNewListsGetAPackOfTheirOwn() throws {
-    var decoded = try decodeAccountWorkspace(answer())
-    // A name is checked only against the lists of the same pack.
-    var lists = try saveList(decoded.document.lists, WordList(id: "new", name: "mine", words: [Word(display: "x", input: "x")], createdAt: "2026-02-01"), editing: false)
-    lists = try saveList(lists, WordList(id: "new-2", name: "A", words: [Word(display: "x", input: "x")], createdAt: "2026-02-01"), editing: false)
-    var renamed = lists[0]
-    renamed.name = "B"
-    XCTAssertThrowsError(try saveList(lists, renamed, editing: true)) { XCTAssertEqual($0 as? TypleError, TypleError("listNameDuplicate")) }
-    // The pack without lists is not sent: a save may not have one.
-    lists = try deleteList(lists, id: "mine-1")
-    lists = try deleteList(lists, id: "mine-2")
-    decoded.document.lists = lists
-    let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try encodeAccountWorkspace(decoded)) as? [String: Any])
-    let packs = try XCTUnwrap(body["packs"] as? [[String: Any]])
-    XCTAssertEqual(packs.map { $0["id"] as? String }, ["p-vim", "pack-new", "pack-new-2"])
-    XCTAssertEqual(packs.map { $0["name"] as? String }, ["Vim", "mine（2）", "A"])
-    XCTAssertEqual((body["lists"] as? [[String: Any]])?.suffix(2).map { $0["packId"] as? String }, ["pack-new", "pack-new-2"])
-  }
-
-  // An account whose lists were saved before packs is saved as before: the backend makes the packs.
-  func testListsWithoutPacks() throws {
-    let decoded = try decodeAccountWorkspace(Data(#"{"lists":[{"id":"x","name":"X","createdAt":"2026-01-01","words":[\#(word)],"records":[]}],"packs":null,"devices":[],"revision":2,"accountId":"github:1"}"#.utf8))
-    XCTAssertNil(decoded.document.packs)
-    let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try encodeAccountWorkspace(decoded)) as? [String: Any])
-    XCTAssertNil(body["packs"])
-  }
-
+final class FitTests: XCTestCase {
   func testFit() {
     XCTAssertEqual(fit(String(repeating: "a", count: 199) + " b", "（2）", limit: 200), String(repeating: "a", count: 197) + "（2）")
     XCTAssertEqual(fit("ab😀", "", limit: 3), "ab")

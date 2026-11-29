@@ -13,7 +13,22 @@ public let maxTag = 50
 public let maxTags = 20
 public let maxGroup = 200
 public let maxLevel = 50
-public let maxLevels = 5
+/// A list has one level at most since typle-r v0.97.0; apps before it saved up to maxSavedLevels, which are still read
+/// and joined into one (collapseLevels in Packs.swift).
+public let maxLevels = 1
+public let maxSavedLevels = 5
+/// The official packs a library may follow. Their lists are saved without words, so maxLists does not count them.
+public let maxFollowedPacks = 200
+
+/// The lists maxLists counts: those not in a followed pack, whose words the catalog has.
+public func ownListCount(_ library: Library) -> Int {
+  let followed = Set(library.packs.filter(\.isFollowed).map(\.id))
+  return library.lists.filter { !followed.contains($0.packId ?? "") }.count
+}
+
+public func followedPackCount(_ packs: [WordPack]) -> Int {
+  Set(packs.filter(\.isFollowed).map(\.id)).count
+}
 
 /// normalizeLabels: the category and tags trimmed, without empty ones or a tag repeated in another case, and nil when
 /// there are none.
@@ -48,7 +63,8 @@ public func validateLists(_ lists: [WordList]) throws {
         (record.accuracy.map { !$0.isFinite || $0 < 0 || $0 > 100 } ?? false) ||
         (record.mistakes.map { $0 < 0 } ?? false) ||
         (record.wordCount.map { $0 < 1 } ?? false) ||
-        (record.mode.map { $0 != "recall" && $0 != "writing" } ?? false)
+        (record.mode.map { $0 != "recall" && $0 != "writing" } ?? false) ||
+        (record.missed.map { !isMissedWords($0) } ?? false)
     }
     if corrupted { throw TypleError("savedDataCorrupted") }
     try validateList(list)
@@ -57,21 +73,22 @@ public func validateLists(_ lists: [WordList]) throws {
   if lists.contains(where: { list in
     list.words.count > maxWords || list.records.count > maxRecords || list.name.jsLength > maxListName ||
       (list.category?.jsLength ?? 0) > maxCategory || (list.tags?.count ?? 0) > maxTags || (list.tags ?? []).contains { $0.jsLength > maxTag } ||
-      (list.group?.jsLength ?? 0) > maxGroup || (list.levels?.count ?? 0) > maxLevels || (list.levels ?? []).contains { $0.jsLength > maxLevel } ||
+      (list.group?.jsLength ?? 0) > maxGroup || (list.levels?.count ?? 0) > maxSavedLevels || (list.levels ?? []).contains { $0.jsLength > maxLevel } ||
       list.words.contains { $0.input.jsLength > maxWordField || $0.display.jsLength > maxWordField || $0.annotation.jsLength > maxAnnotation }
   }) { throw TypleError("invalidWorkspace") }
 }
 
 /// Saves a new or edited list. Whitespace can be meaningful in typing strings and annotations, so only the name is
-/// trimmed. The editor's copy of a list knows nothing of its records, so those stay as saved.
-/// A list's name is its own within its pack (all of this device's lists, which have none, are one). A list of a followed
-/// official pack cannot be changed, as in the web app.
+/// trimmed. The editor's copy of a list knows nothing of its records or its weak review, so those stay as saved.
+/// A list's name is its own within its pack. A list of a followed official pack cannot be changed, as in the web app.
+/// This works on the lists the screens see (viewLists); saveViewList puts the result back into packs.
 public func saveList(_ lists: [WordList], _ list: WordList, editing: Bool) throws -> [WordList] {
   let saved = lists.first { $0.id == list.id }
   if editing && saved == nil { throw TypleError("listDeleted") }
   if saved?.isFollowed == true { throw TypleError("packFollowed") }
   let packId = saved?.packId ?? list.packId
-  try validateList(list, others: lists.filter { $0.id != list.id && $0.packId == packId })
+  // Names only have to differ within the list's pack; a list without one is checked against every list.
+  try validateList(list, others: lists.filter { $0.id != list.id && (packId == nil || $0.packId == packId) })
   var normalized = list
   normalized.name = list.name.trimmed
   (normalized.category, normalized.tags) = normalizeLabels(category: list.category, tags: list.tags)
@@ -82,10 +99,12 @@ public func saveList(_ lists: [WordList], _ list: WordList, editing: Bool) throw
       guard item.id == list.id else { return item }
       var kept = normalized
       kept.records = item.records
+      kept.weakReview = item.weakReview
       return kept
     }
   }
-  if lists.count >= maxLists { throw TypleError("listLimit", ["max": String(maxLists)]) }
+  // Only the lists of followed packs have an origin, so they are left out of the count (see ownListCount).
+  if lists.filter({ $0.origin == nil }).count >= maxLists { throw TypleError("listLimit", ["max": String(maxLists)]) }
   return lists + [normalized]
 }
 
@@ -144,6 +163,30 @@ public func matchesName(_ list: WordList, _ query: String) -> Bool {
   return needle.isEmpty || list.name.lowercased().contains(needle)
 }
 
+/// Narrows lists down by category and tags (ListFilter): `category` nil is every list and "" the lists without one; a
+/// list must have every tag in `tags`. Both compare without case.
+public struct ListFilter: Equatable, Sendable {
+  public var category: String?
+  public var tags: [String]
+
+  public init(category: String? = nil, tags: [String] = []) {
+    self.category = category
+    self.tags = tags
+  }
+
+  public var isFiltered: Bool { category != nil || !tags.isEmpty }
+}
+
+public func matchesFilter(category: String?, tags: [String]?, _ filter: ListFilter) -> Bool {
+  if let wanted = filter.category, nameKey(category ?? "") != nameKey(wanted) { return false }
+  let have = Set((tags ?? []).map(nameKey))
+  return filter.tags.allSatisfy { have.contains(nameKey($0)) }
+}
+
+public func matchesFilter(_ list: WordList, _ filter: ListFilter) -> Bool {
+  matchesFilter(category: list.category, tags: list.tags, filter)
+}
+
 /// Deletes a list with its records. A list of a followed official pack goes only with its pack, which the web app
 /// unfollows.
 public func deleteList(_ lists: [WordList], id: String) throws -> [WordList] {
@@ -156,9 +199,9 @@ public func currentRecordCount(_ list: WordList) -> Int {
   recordsOfMode(list.records, .normal).filter { $0.wordCount == list.words.count }.count
 }
 
-/// `suffix(n)` is the localized mark for the nth copy, such as （コピー） and （コピー2）.
-public func copyName(_ lists: [WordList], _ name: String, suffix: (Int) -> String) -> String {
-  let taken = Set(lists.map { $0.name.trimmed.lowercased() })
+/// `suffix(n)` is the localized mark for the nth copy, such as （コピー） and （コピー2）. Packs are named the same way.
+public func copyName(_ names: [String], _ name: String, suffix: (Int) -> String) -> String {
+  let taken = Set(names.map { $0.trimmed.lowercased() })
   var n = 1
   while true {
     let mark = suffix(n)
@@ -169,11 +212,23 @@ public func copyName(_ lists: [WordList], _ name: String, suffix: (Int) -> Strin
   }
 }
 
-/// A copy keeps the words, category and tags but starts without records, so its best is its own.
+public func copyName(_ lists: [WordList], _ name: String, suffix: (Int) -> String) -> String {
+  copyName(lists.map(\.name), name, suffix: suffix)
+}
+
+/// A copy keeps the words, category and tags but starts without records, so its best is its own. It joins the source's
+/// pack at the end, without its levels, and only needs a name no other list of that pack has. A list of a followed pack
+/// cannot be copied inside it (packFollowed): its pack is copied instead (copyPack).
 public func duplicateList(_ lists: [WordList], id: String, copyId: String, suffix: (Int) -> String, now: Date = Date()) throws -> (lists: [WordList], copy: WordList) {
   guard let source = lists.first(where: { $0.id == id }) else { throw TypleError("listDeleted") }
-  if lists.count >= maxLists { throw TypleError("listLimit", ["max": String(maxLists)]) }
-  let copy = WordList(id: copyId, name: copyName(lists, source.name, suffix: suffix), words: source.words, createdAt: isoString(now),
-                      category: source.category, tags: source.tags, writing: source.writing)
+  if source.origin != nil { throw TypleError("packFollowed") }
+  if lists.filter({ $0.origin == nil }).count >= maxLists { throw TypleError("listLimit", ["max": String(maxLists)]) }
+  // The copy has no levels, so it is picked by its name: a first level of the pack is taken as a name is.
+  let taken = lists.filter { $0.packId == source.packId }.flatMap { list -> [String] in
+    if let level = list.levels?.first { return [list.name, level] }
+    return [list.name]
+  }
+  let copy = WordList(id: copyId, name: copyName(taken, source.name, suffix: suffix), words: source.words, createdAt: isoString(now),
+                      category: source.category, tags: source.tags, packId: source.packId, writing: source.writing)
   return (lists + [copy], copy)
 }

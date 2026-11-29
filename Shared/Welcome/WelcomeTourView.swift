@@ -4,7 +4,7 @@ import TypleCore
 /// The first-visit tour (src/components/Welcome/WelcomeTour.tsx, typle-r v2.61.0 and v2.65.0): pick interests, choose an
 /// entry pack for each, start practice. On the left the question and keycap choices; on the right 「あなたの最初の練習」,
 /// which fills as interests are picked and gains a check on each pack in the second step. Nothing is saved until 「追加する」.
-/// Before the first save the chosen packs' lists replace the starting lists; afterwards (opened from 一般) they are added.
+/// Before the first save the chosen packs replace the starter packs; afterwards (opened from 一般) they are followed too.
 struct WelcomeTourView: View {
   @Environment(AppModel.self) private var app
 
@@ -88,10 +88,10 @@ struct WelcomeTourView: View {
       }
       ForEach(interestOptions, id: \.id) { option in
         VStack(alignment: .leading, spacing: 8) {
-          Text(parentName(option.id)).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mutedForeground)
+          Text(interestParentName(option.id)).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mutedForeground)
             .accessibilityAddTraits(.isHeader)
           FlowLayout(spacing: 8, lineSpacing: 8, alignment: .leading) {
-            ForEach(option.children, id: \.self) { child in
+            ForEach(option.children.map(\.id), id: \.self) { child in
               let name = interestName(child)
               let native = nativeLanguageNames[child]
               KeyToggle(checked: chosen.contains(child), label: native ?? name, sub: native != nil && native != name ? name : nil,
@@ -109,16 +109,6 @@ struct WelcomeTourView: View {
       .keyboardShortcut(.defaultAction)
       .disabled(!hasChildInterest(chosen))
     }
-  }
-
-  private func parentName(_ id: String) -> String {
-    guard let parent = InterestParent(rawValue: id) else { return id }
-    return L("interests.parent.\(parent.rawValue)")
-  }
-
-  private func interestName(_ id: String) -> String {
-    guard let name = InterestName(rawValue: String(id.split(separator: "/").last ?? "")) else { return id }
-    return L("interests.name.\(name.rawValue)")
   }
 
   // MARK: Step 2
@@ -201,7 +191,9 @@ struct WelcomeTourView: View {
 
   private var startStep: some View {
     let first = added.first
-    let list = first.flatMap { entry in app.lists.first { $0.id == entry.lists.first?.id } }
+    // The first list of the pack the tour followed for the first entry.
+    let pack = first.flatMap { entry in app.packs.last { $0.isFollowed && $0.origin?.catalogId == entry.catalogId } }
+    let list = pack.flatMap { pack in app.lists.first { $0.packId == pack.id } }
     return VStack(spacing: 20) {
       if let list { Text(L("tour.packs.first", list.name)).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground) }
       if let word = list?.words.first {
@@ -246,7 +238,8 @@ struct WelcomeTourView: View {
     saving = true
     status = nil
     do {
-      try await app.addOfficialPacks(choices, replacing: replacing ?? false)
+      // The first tour also keeps the interests chosen, as the web app's does.
+      try await app.addOfficialPacks(choices, replacing: replacing ?? false, interests: replacing == true ? chosen : nil)
       added = choices
       app.dismissWelcome()
       step = .start
@@ -392,14 +385,4 @@ private struct TypingDemo: View {
       }
     }
   }
-}
-
-/// The keys of the interests' names: `interests.parent.<parent>` and `interests.name.<child>`, the last part of the ids
-/// in interestOptions (the web app's `interests.parents` and `interests.children`).
-enum InterestParent: String {
-  case language, programming
-}
-
-enum InterestName: String {
-  case zh, ru, ko, en, es, fr, de, cs, ja, go, kotlin, java, typescript, php, ruby, sql, linux, vim, test, node, shell, cloud
 }

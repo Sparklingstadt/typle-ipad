@@ -24,7 +24,7 @@ struct PracticeAside: View {
       HStack {
         Text(L("practice.aside.lists")).font(.system(size: 15, weight: .bold))
         Spacer()
-        Button { app.navigate(.createList) } label: { Label(L("practice.aside.create"), systemImage: "plus") }
+        Button { app.navigate(.createPack) } label: { Label(L("practice.aside.create"), systemImage: "plus") }
           .buttonStyle(.typle(.ghost, size: .lg))
       }
       .padding(.leading, 8)

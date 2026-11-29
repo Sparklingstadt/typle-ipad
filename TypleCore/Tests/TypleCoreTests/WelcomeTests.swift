@@ -7,10 +7,14 @@ final class WelcomeTests: XCTestCase {
     let ids = Set(officialPacks().map(\.catalogId))
     for option in interestOptions {
       for child in option.children {
-        let catalogId = try? XCTUnwrap(welcomePackIds[child], child)
-        XCTAssertTrue(catalogId.map(ids.contains) ?? false, child)
+        let catalogId = try? XCTUnwrap(welcomePackIds[child.id], child.id)
+        XCTAssertTrue(catalogId.map(ids.contains) ?? false, child.id)
+        // The pack fits the interest it is offered for.
+        let entry = officialPacks().first { $0.catalogId == catalogId }
+        XCTAssertTrue(matchesInterests(category: entry?.pack.category, tags: entry?.pack.tags, [option.id, child.id]), child.id)
       }
     }
+    XCTAssertEqual(Set(welcomePackIds.keys), Set(interestOptions.flatMap { $0.children.map(\.id) }))
     for catalogId in starterCatalogIds { XCTAssertTrue(ids.contains(catalogId), catalogId) }
   }
 
@@ -51,15 +55,22 @@ final class WelcomeTests: XCTestCase {
     XCTAssertFalse(shouldWelcome(revision: nil, dismissed: false))
   }
 
-  func testAddOfficialListsKeepsTheListsTheDeviceHas() {
-    let mine = WordList(id: "mine", name: "Mine", words: [Word(display: "a", input: "a")], createdAt: "2026-01-01")
+  func testFollowOfficialPacksKeepsTheLibraryAndThePacksFollowedAlready() throws {
+    let mine = Library(packs: [WordPack(id: "own", name: "Mine", createdAt: "2026-01-01")],
+                       lists: [WordList(id: "mine", name: "Mine", words: [Word(display: "a", input: "a")], createdAt: "2026-01-01", packId: "own")])
     let packs = welcomePacks(["language/ja"])
-    let added = addOfficialLists([mine], packs)
-    XCTAssertEqual(added.first, mine)
-    XCTAssertEqual(added.count, 1 + packs.flatMap(\.lists).count)
-    XCTAssertEqual(addOfficialLists(added, packs), added)
+    let added = try followOfficialPacks(mine, packs)
+    XCTAssertEqual(added.lists.first, mine.lists[0])
+    XCTAssertEqual(added.lists.count, 1 + packs.flatMap(\.lists).count)
+    XCTAssertEqual(added.packs.last?.origin?.catalogId, "pack-japanese-romaji-beginner")
+    XCTAssertTrue(added.packs.last?.isFollowed ?? false)
+    XCTAssertEqual(try followOfficialPacks(added, packs), added)
     // The Japanese entry pack is typed in romaji.
-    XCTAssertTrue(added.dropFirst().allSatisfy { $0.words.allSatisfy { isRomajiTarget($0.input) } })
+    XCTAssertTrue(added.lists.dropFirst().allSatisfy { $0.words.allSatisfy { isRomajiTarget($0.input) } })
+  }
+
+  func testToggleWelcomeInterestKeepsUnknownIds() {
+    XCTAssertEqual(toggleWelcomeInterest(["x/y"], "language/en"), ["language", "language/en", "x/y"])
   }
 
   func testSampleListsFillTheWeekOnAnyDay() {
@@ -72,6 +83,8 @@ final class WelcomeTests: XCTestCase {
       let summary = summarize(lists, now: now, calendar: calendar)
       XCTAssertEqual(summary.weekCount, 8, "\(offset)" as String)
       XCTAssertEqual(lists.flatMap(\.records).count, 11)
+      // Their missed words fill the weak words, as the web app's sample does.
+      XCTAssertEqual(weakLists(lists).map { $0.words.map(\.word.input) }, [["git rebase -i", "git add -p", "git commit --amend"], ["idempotent", "deprecate", "throughput"]])
     }
   }
 }

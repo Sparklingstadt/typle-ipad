@@ -3,20 +3,26 @@ import TypleCore
 
 /// Where a workspace is kept. Only this device's file is left (the account went with typle-r v2.55.0). A store keeps the
 /// document it last read or wrote, and applies every change to that, so changes made while another is in flight are not
-/// lost.
+/// lost. Every change goes through `update`; the rest are thin uses of it.
 @MainActor
 protocol WorkspaceStore: AnyObject {
   /// Names the data the stored device choice belongs to, like `typle-r:device:<accountId>` in the web app.
   var accountId: String { get }
 
   func load() async throws -> WorkspaceDocument
-  func saveList(_ list: WordList, editing: Bool) async throws -> WorkspaceDocument
-  func duplicateList(id: String, suffix: @escaping (Int) -> String) async throws -> (WorkspaceDocument, WordList)
-  func deleteList(id: String) async throws -> WorkspaceDocument
-  func addRecord(_ record: StoredRecord, listId: String) async throws -> WorkspaceDocument
-  func deleteRecord(_ record: StoredRecord, listId: String) async throws -> WorkspaceDocument
-  func saveDevice(_ device: PracticeDevice, editing: Bool, defaultName: String) async throws -> WorkspaceDocument
-  func deleteDevice(id: String) async throws -> WorkspaceDocument
+  /// Applies a change to the whole document and saves it; the change throws to save nothing.
+  func update(_ transform: (WorkspaceDocument) throws -> WorkspaceDocument) async throws -> WorkspaceDocument
+}
+
+extension WorkspaceStore {
+  /// Applies a change to the packs and lists (updateLibrary in the web app).
+  func updateLibrary(_ transform: (Library) throws -> Library) async throws -> WorkspaceDocument {
+    try await update { document in
+      var document = document
+      document.library = try transform(document.library)
+      return document
+    }
+  }
 }
 
 /// The workspace in Application Support, in the shape of the web app's browser storage. A file that cannot be read
@@ -39,8 +45,8 @@ final class LocalWorkspaceStore: WorkspaceStore {
   func load() async throws -> WorkspaceDocument {
     file = nil
     guard FileManager.default.fileExists(atPath: url.path) else {
-      // The starting lists are shown until the first save, which keeps them.
-      let initial = WorkspaceFile(accountId: accountId, revision: 0, document: WorkspaceDocument(lists: initialLists(), devices: []))
+      // The starter packs are followed until the first save, which keeps them.
+      let initial = WorkspaceFile(accountId: accountId, revision: 0, document: WorkspaceDocument(library: startingLibrary()))
       file = initial
       return initial.document
     }
@@ -53,7 +59,7 @@ final class LocalWorkspaceStore: WorkspaceStore {
     }
   }
 
-  private func change(_ transform: (WorkspaceDocument) throws -> WorkspaceDocument) throws -> WorkspaceDocument {
+  func update(_ transform: (WorkspaceDocument) throws -> WorkspaceDocument) async throws -> WorkspaceDocument {
     guard let current = file else { throw TypleError("localReadFailed") }
     let next = WorkspaceFile(accountId: accountId, revision: current.revision + 1, document: try transform(current.document))
     let data = try encodeWorkspaceFile(next)
@@ -69,75 +75,5 @@ final class LocalWorkspaceStore: WorkspaceStore {
     }
     file = next
     return next.document
-  }
-
-  func saveList(_ list: WordList, editing: Bool) async throws -> WorkspaceDocument {
-    try change { document in
-      var document = document
-      document.lists = try TypleCore.saveList(document.lists, list, editing: editing)
-      return document
-    }
-  }
-
-  func duplicateList(id: String, suffix: @escaping (Int) -> String) async throws -> (WorkspaceDocument, WordList) {
-    var copy: WordList?
-    let document = try change { document in
-      var document = document
-      let result = try TypleCore.duplicateList(document.lists, id: id, copyId: randomId(), suffix: suffix)
-      document.lists = result.lists
-      copy = result.copy
-      return document
-    }
-    return (document, copy!)
-  }
-
-  /// Adds the lists of official packs (the tour). Before the first save the starting lists are only shown, so `replacing`
-  /// them saves the chosen packs' lists alone, as a new account of the web app holds only the packs it follows.
-  func addOfficialPacks(_ entries: [OfficialPack], replacing: Bool) async throws -> WorkspaceDocument {
-    try change { document in
-      var document = document
-      document.lists = addOfficialLists(replacing ? [] : document.lists, entries)
-      return document
-    }
-  }
-
-  func deleteList(id: String) async throws -> WorkspaceDocument {
-    try change { document in
-      var document = document
-      document.lists = try TypleCore.deleteList(document.lists, id: id)
-      return document
-    }
-  }
-
-  func addRecord(_ record: StoredRecord, listId: String) async throws -> WorkspaceDocument {
-    try change { document in
-      var document = document
-      document.lists = try TypleCore.addRecord(document.lists, listId: listId, record: record)
-      return document
-    }
-  }
-
-  func deleteRecord(_ record: StoredRecord, listId: String) async throws -> WorkspaceDocument {
-    try change { document in
-      var document = document
-      document.lists = removeRecord(document.lists, listId: listId, record: record)
-      return document
-    }
-  }
-
-  func saveDevice(_ device: PracticeDevice, editing: Bool, defaultName: String) async throws -> WorkspaceDocument {
-    try change { document in
-      var document = document
-      document.devices = try TypleCore.saveDevice(document.devices, device, editing: editing, defaultName: defaultName)
-      return document
-    }
-  }
-
-  func deleteDevice(id: String) async throws -> WorkspaceDocument {
-    try change { document in
-      var document = document
-      document.devices.removeAll { $0.id == id }
-      return document
-    }
   }
 }

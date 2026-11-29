@@ -119,6 +119,8 @@ public func judgeWriting(_ session: TypingSession, words: [Word], candidates: [S
   }
   guard explicit, candidates.contains(where: { !normalizeWriting($0, language: language).isEmpty }) else { return session }
   var started = startWriting(session, now: now)
+  let typed = candidates.first { !normalizeWriting($0, language: language).isEmpty } ?? ""
+  started.wordMistakes = noteMistake(started, wrong: (nil, typed))
   started.attempts += 1
   started.mistakes += 1
   started.missed = true
@@ -128,6 +130,7 @@ public func judgeWriting(_ session: TypingSession, words: [Word], candidates: [S
 public func skipWord(_ session: TypingSession, words: [Word], now: Double) -> TypingSession {
   guard session.finishedAt == nil, session.index < words.count else { return session }
   var started = startWriting(session, now: now)
+  started.wordMistakes = noteMistake(started, skipped: true)
   started.attempts += 1
   started.mistakes += 1
   started.missed = false

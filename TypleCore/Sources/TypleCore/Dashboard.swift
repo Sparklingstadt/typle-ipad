@@ -242,3 +242,82 @@ public func dayKind(_ date: Date, now: Date = Date(), calendar: Calendar = .curr
 public func calendar(timeZone identifier: String) -> Calendar {
   localCalendar(TimeZone(identifier: identifier) ?? .current)
 }
+
+/// How many of a list's latest runs (normal and recall) its weak words are counted from (WEAK_RUNS).
+public let weakRuns = 10
+private let maxWeakLists = 3
+
+public struct WeakWord: Hashable, Sendable {
+  public var word: Word
+  /// How many of the counted runs it went wrong in.
+  public var runs: Int
+  /// Its mistakes in those runs.
+  public var count: Int
+}
+
+public struct WeakList: Hashable, Sendable {
+  public var list: WordList
+  public var words: [WeakWord]
+}
+
+/// The words of a list missed in its latest `weakRuns` runs: most runs missed in first, then most mistakes, then the
+/// list's order. Handwriting runs are left out (a word not written is not a word mistyped), and so are words no longer
+/// in the list. A word that appears twice in the list is counted once, as the first.
+///
+/// A finished practice of the weak words alone (`list.weakReview`) starts them again: the runs up to it no longer count,
+/// and it counts as one run with the words that went wrong in it. So a word typed right there is weak no longer, and one
+/// missed there stays.
+public func weakWords(_ list: WordList) -> [WeakWord] {
+  let review = list.weakReview
+  let since = review.map { timeOf($0.date) } ?? -.infinity
+  var runs = newestFirst(list.records.filter { recordMode($0) != .writing && timeOf($0.date) > since })
+    .prefix(weakRuns).map(\.missed)
+  if let review { runs.append(review.missed) }
+  var tally: [String: (runs: Int, count: Int)] = [:]
+  for missed in runs {
+    for item in missed ?? [] {
+      let key = scalarKey(item.word)
+      let entry = tally[key] ?? (0, 0)
+      tally[key] = (entry.runs + 1, entry.count + item.count)
+    }
+  }
+  var seen = Set<String>()
+  var found: [(word: Word, index: Int, runs: Int, count: Int)] = []
+  for (index, word) in list.words.enumerated() {
+    let key = scalarKey(word.input)
+    guard let entry = tally[key], !seen.contains(key) else { continue }
+    seen.insert(key)
+    found.append((word, index, entry.runs, entry.count))
+  }
+  return found.sorted { a, b in
+    a.runs != b.runs ? a.runs > b.runs : a.count != b.count ? a.count > b.count : a.index < b.index
+  }.map { WeakWord(word: $0.word, runs: $0.runs, count: $0.count) }
+}
+
+/// Words are matched by code point, as JavaScript's Map does, so composed and decomposed forms stay apart (String's own
+/// equality would join them).
+private func scalarKey(_ text: String) -> String {
+  text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " ")
+}
+
+/// The lists with weak words for the home screen, most weak words first (then most mistakes), at most three.
+public func weakLists(_ lists: [WordList]) -> [WeakList] {
+  let total = { (words: [WeakWord]) in words.reduce(0) { $0 + $1.count } }
+  return lists.compactMap { list -> WeakList? in
+    let words = weakWords(list)
+    return words.isEmpty ? nil : WeakList(list: list, words: words)
+  }.stableSorted { a, b in
+    a.words.count != b.words.count ? a.words.count > b.words.count : total(a.words) > total(b.words)
+  }.prefix(maxWeakLists).map { $0 }
+}
+
+/// The meaning of a word from its annotation (wordMeaning in src/lib/landing.ts): an annotation that starts with the
+/// display text and a slash ("cat / 猫") gives what follows the slash; any other annotation is the meaning as a whole.
+public func wordMeaning(display: String, annotation: String) -> String {
+  let note = annotation.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard !display.isEmpty, note.hasPrefix(display) else { return note }
+  let rest = note.dropFirst(display.count)
+  let afterSpace = rest.drop { $0.isWhitespace }
+  guard afterSpace.first == "/" else { return note }
+  return afterSpace.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+}

@@ -8,17 +8,46 @@ public struct TypingSession: Equatable, Sendable {
   public var finishedAt: Double?
   public var attempts = 0
   public var mistakes = 0
-  /// When the practice was paused mid-run; the clock stands still until it is resumed. Typing does not use it yet.
+  /// When the practice was paused mid-run; the clock stands still until it is resumed.
   public var pausedAt: Double?
-  /// The last check did not match (handwriting), or the last key did not type the kana (romaji); cleared when the word
-  /// is judged again, a right key is typed or another word starts.
+  /// The last key did not match the next character (or the last check did not match, in handwriting); it stays marked
+  /// until the right character is typed, the word is judged again or another word starts.
   public var missed = false
   /// Romaji keys accepted for the current kana that do not make a whole kana yet; only complete kana enter input.
   public var pendingKana = ""
   /// Every romaji key accepted for the current word, for the romaji guide. Cleared when the next word starts.
   public var romajiTyped = ""
+  /// The first s of the two-key alternative for ß has been accepted; input stays at the target position.
+  public var pendingSharpS = false
+  /// Accepted Latin keys for the current Cyrillic letter (simple input); only complete letters enter input.
+  public var pendingCyrillic = ""
+  /// The answer of the current word was revealed (recall); cleared when the next word starts.
+  public var revealed = false
+  /// The words that went wrong in this run, in the order they were practised. Kept for the result and the record.
+  public var wordMistakes: [WordMistake] = []
 
   public init() {}
+}
+
+/// How a word of the run went wrong. `count` is its wrong keys (typing) or wrong answers (writing); `position` and
+/// `typed` are the first wrong key: the index of the character it should have been and the key pressed instead. A word
+/// can also be listed with no wrong key, when its answer was revealed (recall) or it was skipped (writing).
+public struct WordMistake: Equatable, Sendable {
+  public var index: Int
+  public var count: Int
+  public var position: Int?
+  public var typed: String?
+  public var revealed: Bool
+  public var skipped: Bool
+
+  public init(index: Int, count: Int, position: Int? = nil, typed: String? = nil, revealed: Bool = false, skipped: Bool = false) {
+    self.index = index
+    self.count = count
+    self.position = position
+    self.typed = typed
+    self.revealed = revealed
+    self.skipped = skipped
+  }
 }
 
 /// Stops the clock of a running session. Before the first character or after the last there is nothing to stop.
@@ -96,102 +125,150 @@ public func matchesCharacter(_ typed: String, _ target: String, options: TypingO
   return latinBase(target).map { $0.unicodeScalars.elementsEqual(typed.unicodeScalars) } ?? false
 }
 
-/// Applies the input field's new value. Only characters added since the last value count as attempts, and an added
-/// character is a mistake when it differs from the character at its position.
-public func typeInput(_ session: TypingSession, words: [Word], value: String, now: Double) -> TypingSession {
-  guard session.finishedAt == nil, session.index < words.count else { return session }
-  if isRomajiTarget(words[session.index].input) { return typeRomaji(session, words: words, value: value, now: now) }
-  let target = words[session.index].input.codePoints
-  let previous = session.input.codePoints
-  let next = value.codePoints
-  var common = 0
-  while common < previous.count && common < next.count && previous[common] == next[common] { common += 1 }
-  let inserted = next[common...]
-  var updated = session
-  updated.input = value
-  updated.startedAt = session.startedAt ?? (value.isEmpty ? nil : now)
-  updated.attempts += inserted.count
-  updated.mistakes += inserted.enumerated().filter { offset, char in
-    let index = common + offset
-    return index >= target.count || char != target[index]
-  }.count
-  // Compared by code point, as JavaScript does, so composed and decomposed forms stay different.
-  guard next == target else { return updated }
-  if session.index == words.count - 1 {
-    updated.finishedAt = now
-    return updated
-  }
-  updated.index += 1
-  updated.input = ""
-  updated.pendingKana = ""
-  updated.romajiTyped = ""
-  return updated
+/// The characters to type differ by code point, as JavaScript compares them, so composed and decomposed forms stay
+/// different (Swift's `==` on String would treat them as equal).
+func sameText(_ a: String, _ b: String) -> Bool {
+  a.unicodeScalars.elementsEqual(b.unicodeScalars)
 }
 
-/// typeInput for a word of kana (typle-r v2.64.0): kana are typed in romaji, or committed as kana through an input
-/// method and matched like any character. As in the web app, only complete kana enter `input`; the keys of a kana not
-/// yet complete wait in `pendingKana`, and a key that types nothing is a mistake that is not entered, so the keys
-/// accepted so far stay. Keys typed after the last kana of a word go on to the next word.
-func typeRomaji(_ session: TypingSession, words: [Word], value: String, now: Double) -> TypingSession {
-  let previous = session.input.codePoints
+/// The characters of `text` that simple input lets you type with other keys, each once and in order, with the key to
+/// press: [("é", "e"), ("ш", "sh")]. Capitals show their title case (Ш → Sh).
+public func simpleInputKeys(_ text: String) -> [(character: String, key: String)] {
+  var keys: [(character: String, key: String)] = []
+  for char in scalarStrings(text) {
+    if keys.contains(where: { sameText($0.character, char) }) { continue }
+    let key = char == "ß" ? "ss" : char == "¿" ? "?" : cyrillicAlternatives(char).first ?? latinBase(char)
+    if let key, !sameText(key, char) { keys.append((char, key)) }
+  }
+  return keys
+}
+
+/// Adds to the entry of the current word, making it on its first mistake. The first wrong key stays as it was.
+public func noteMistake(_ session: TypingSession, wrong: (position: Int?, typed: String)? = nil, revealed: Bool = false,
+                        skipped: Bool = false) -> [WordMistake] {
+  var list = session.wordMistakes
+  let found = list.firstIndex { $0.index == session.index }
+  var entry = found.map { list[$0] } ?? WordMistake(index: session.index, count: 0)
+  if let wrong {
+    entry.count += 1
+    if entry.typed == nil {
+      entry.typed = wrong.typed
+      if let position = wrong.position { entry.position = position }
+    }
+  }
+  if revealed { entry.revealed = true }
+  if skipped { entry.skipped = true }
+  if let found { list[found] = entry } else { list.append(entry) }
+  return list
+}
+
+/// Applies the input field's new value (typeInput in src/lib/typing.ts). Only what was added since the last call counts
+/// as new keys. A key that matches the next character moves on, any other key is a mistake and leaves the position where
+/// it was, so `input` only ever holds correct characters. Removing characters does nothing: there is no wrong input to
+/// take back. A key matched without its accent adds the character it stands for, so `input` still reads as the word.
+/// Kana are typed in romaji (Romaji.swift) or committed as kana through an input method.
+public func typeInput(_ current: TypingSession, words: [Word], value: String, now: Double,
+                      options: TypingOptions = TypingOptions()) -> TypingSession {
+  guard current.finishedAt == nil, current.index < words.count else { return current }
+  let previous = current.input.codePoints
   let next = value.codePoints
   var common = 0
   while common < previous.count && common < next.count && previous[common] == next[common] { common += 1 }
-  var updated = session
-  if common < previous.count {
-    // A deletion: the kana go back to what is left, and the keys of an unfinished kana are dropped.
-    updated.input = String(String.UnicodeScalarView(previous[..<common]))
-    updated.pendingKana = ""
-    updated.missed = false
-  }
   let inserted = next[common...].map { String($0) }
-  guard !inserted.isEmpty else { return updated }
-  updated.startedAt = updated.startedAt ?? now
-  let chars = scalarStrings(words[updated.index].input)
-  let target = words[updated.index].input
-  for (offset, char) in inserted.enumerated() {
-    let position = updated.input.unicodeScalars.count
-    // Once something wrong is in the field (an earlier entry through an input method), keys are compared as typed.
-    guard target.unicodeScalars.starts(with: updated.input.unicodeScalars), position < chars.count else {
-      updated.input += char
-      updated.attempts += 1
-      updated.mistakes += 1
+  guard !inserted.isEmpty else { return current }
+  // Typing always runs the clock, even if the input was not focused through the usual event.
+  var session = resumeSession(current, now: now)
+  if session.startedAt == nil { session.startedAt = now }
+  // Moves on to the next word, or finishes, once `input` is the whole word.
+  func advance(_ value: TypingSession, _ target: String) -> TypingSession {
+    guard sameText(value.input, target) else { return value }
+    var moved = value
+    if moved.index == words.count - 1 {
+      moved.finishedAt = now
+    } else {
+      moved.index += 1
+      moved.input = ""
+      moved.revealed = false
+      moved.pendingKana = ""
+      moved.romajiTyped = ""
+    }
+    return moved
+  }
+  func mistake(_ value: TypingSession, position: Int, typed: String) -> TypingSession {
+    var wrong = value
+    wrong.wordMistakes = noteMistake(value, wrong: (position, typed))
+    wrong.attempts += 1
+    wrong.mistakes += 1
+    wrong.missed = true
+    return wrong
+  }
+  for char in inserted {
+    if session.finishedAt != nil { break }
+    let target = words[session.index].input
+    let chars = scalarStrings(target)
+    let position = session.input.unicodeScalars.count
+    let expected: String? = position < chars.count ? chars[position] : nil
+    // Kana are typed in romaji (or committed as kana through an input method, matched below like any character).
+    if let expected, !sameText(char, expected), let kana = feedKana(chars, position, pending: session.pendingKana, key: char) {
+      session.input += kana.committed
+      session.pendingKana = kana.pending
+      if !kana.ok {
+        session = mistake(session, position: session.input.unicodeScalars.count, typed: char)
+        continue
+      }
+      session.romajiTyped += char.lowercased()
+      session.attempts += 1
+      session.missed = false
+      session = advance(session, target)
       continue
     }
-    updated.attempts += 1
-    if char == chars[position] {
-      updated.input += char
-      updated.pendingKana = ""
-      updated.missed = false
-    } else if let step = feedKana(chars, position, pending: updated.pendingKana, key: char) {
-      updated.input += step.committed
-      updated.pendingKana = step.pending
-      if step.ok {
-        updated.romajiTyped += char.lowercased()
-        updated.missed = false
-      } else {
-        updated.mistakes += 1
-        updated.missed = true
+    var cyrillicKey = false
+    if let expected, options.ignoreAccents, !matchesCharacter(char, expected, options: options) {
+      let candidate = session.pendingCyrillic + (options.ignoreCase ? char.lowercased() : char)
+      let alternatives = cyrillicAlternatives(options.ignoreCase ? expected.lowercased() : expected)
+      cyrillicKey = alternatives.contains { sameText($0, candidate) }
+      if !cyrillicKey && alternatives.contains(where: { $0.unicodeScalars.starts(with: candidate.unicodeScalars) }) {
+        session.pendingCyrillic = candidate
+        session.attempts += 1
+        session.missed = false
+        continue
       }
-    } else {
-      // A character typed as it is (a Latin letter, a kanji) that does not match.
-      updated.mistakes += 1
-      updated.missed = true
     }
-    guard updated.input == target else { continue }
-    if updated.index == words.count - 1 {
-      updated.finishedAt = now
-      return updated
+    let sharpSKey = options.ignoreAccents && (expected == "ß" || expected == "ẞ")
+      && matchesCharacter(char, expected == "ß" ? "s" : "S", options: options)
+    if sharpSKey && !session.pendingSharpS {
+      session.pendingSharpS = true
+      session.attempts += 1
+      session.missed = false
+      continue
     }
-    updated.index += 1
-    updated.input = ""
-    updated.pendingKana = ""
-    updated.romajiTyped = ""
-    updated.missed = false
-    let rest = inserted[(offset + 1)...].joined()
-    return rest.isEmpty ? updated : typeInput(updated, words: words, value: rest, now: now)
+    guard let expected, cyrillicKey || sharpSKey || matchesCharacter(char, expected, options: options) else {
+      session = mistake(session, position: position, typed: char)
+      continue
+    }
+    session.input += expected
+    session.attempts += 1
+    session.missed = false
+    session.pendingSharpS = false
+    session.pendingCyrillic = ""
+    session.pendingKana = ""
+    session = advance(session, target)
   }
-  return updated
+  return session
+}
+
+/// Reveals the answer of the current word (recall): the untyped characters count as attempts and mistakes, once per
+/// word. Judging is unchanged; the whole word must still be typed.
+public func revealAnswer(_ session: TypingSession, words: [Word], now: Double) -> TypingSession {
+  guard session.finishedAt == nil, session.index < words.count, !session.revealed else { return session }
+  let remaining = max(0, words[session.index].input.unicodeScalars.count - session.input.unicodeScalars.count)
+  var resumed = resumeSession(session, now: now)
+  if resumed.startedAt == nil { resumed.startedAt = now }
+  resumed.attempts += remaining
+  resumed.mistakes += remaining
+  resumed.revealed = true
+  resumed.wordMistakes = noteMistake(resumed, revealed: true)
+  return resumed
 }
 
 public struct SessionResult: Equatable, Sendable {
@@ -220,12 +297,13 @@ public struct InputComparison: Equatable, Sendable {
 }
 
 /// Compares only committed input with the characters to type. Everything from the first mismatch on is an error,
-/// so a later character that happens to match is not shown as correct.
-public func compareInput(target: String, typed: String) -> InputComparison {
+/// so a later character that happens to match is not shown as correct. `missed` marks the next character as mistyped.
+public func compareInput(target: String, typed: String, missed: Bool = false) -> InputComparison {
   let characters = target.codePoints
   let actual = typed.codePoints
   var errorIndex = actual.indices.first { $0 < characters.count && actual[$0] != characters[$0] }
   if errorIndex == nil && actual.count > characters.count { errorIndex = characters.count }
+  if errorIndex == nil && missed { errorIndex = actual.count }
   let states = characters.indices.map { index -> CharacterState in
     if index < actual.count { return errorIndex == nil || index < errorIndex! ? .done : .error }
     if index == actual.count { return errorIndex == nil ? .current : .currentError }
@@ -235,9 +313,20 @@ public func compareInput(target: String, typed: String) -> InputComparison {
                          extra: actual.dropFirst(characters.count).map { String($0) }, errorIndex: errorIndex)
 }
 
-/// Correctly typed characters per minute; nil until a second has passed.
+/// Characters to draw for a hidden answer (recall): typed characters are shown, untyped ones become a placeholder
+/// (spaces stay).
+public func concealCharacters(_ characters: [String], _ states: [CharacterState]) -> [String] {
+  characters.enumerated().map { index, char in
+    let state = index < states.count ? states[index] : .pending
+    if state == .done || state == .error { return char }
+    if char.unicodeScalars.count == 1, char.unicodeScalars.first!.properties.isWhitespace { return char }
+    return "＿"
+  }
+}
+
+/// Correctly typed characters per minute (committed characters for input-method input); nil until a second has passed.
 public func typingSpeed(_ session: TypingSession, now: Double) -> Int? {
-  guard let startedAt = session.startedAt else { return nil }
-  let elapsed = (session.finishedAt ?? now) - startedAt
+  guard session.startedAt != nil else { return nil }
+  let elapsed = elapsedTime(session, now: now)
   return elapsed < 1000 ? nil : Int((Double(session.attempts - session.mistakes) / (elapsed / 60000)).rounded())
 }
