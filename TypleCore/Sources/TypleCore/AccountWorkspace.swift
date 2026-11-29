@@ -1,6 +1,6 @@
 import Foundation
 
-/// The account's workspace as `/api/workspace` answers and saves it (src/plugins/storage/cloud/client.ts): the
+/// The account's workspace as `/api/workspace` answers and saves it (src/lib/storage/cloud.ts): the
 /// document, and the revision a save must name so that it does not overwrite a change made elsewhere since.
 public struct AccountWorkspace: Equatable, Sendable {
   public var accountId: String

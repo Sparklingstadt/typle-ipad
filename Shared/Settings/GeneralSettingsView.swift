@@ -1,28 +1,18 @@
-import AuthenticationServices
 import SwiftUI
+import TypleCore
 
-/// 一般 (src/app/settings/page.tsx): the display language, and on the iPad where the data is kept, which the web app
-/// decides by signing in. The GitHub login is the web app's own, so the account holds the same data as there.
+/// 一般 (src/app/settings/page.tsx): the display language, the official packs to add through the tour (the apps have
+/// no catalog), and how kana are typed in romaji (the web app's input page, typle-r v2.64.0). The data is always kept on
+/// this device: the web app has had no login for the apps since typle-r v2.55.0.
 struct GeneralSettingsView: View {
   @Environment(AppModel.self) private var app
-  @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-  @State private var kind = StorageKind.local
-  @State private var serverURL = ""
-  @State private var working = false
-  @State private var status: StatusMessage?
-  @State private var loaded = false
 
   var body: some View {
     PageScroll(maxWidth: 832) {
       PageHeader(title: L("settings.title"), description: L("settings.description")) { EmptyView() }
       language
-      storage
-    }
-    .onAppear {
-      guard !loaded else { return }
-      loaded = true
-      kind = app.storage
-      serverURL = app.serverURL
+      packs
+      romaji
     }
   }
 
@@ -38,74 +28,46 @@ struct GeneralSettingsView: View {
     }
   }
 
-  private var storage: some View {
-    settingsCard(icon: app.storage == .account ? "cloud" : "internaldrive", title: L("settings.storage"), description: L("settings.storageHint")) {
-      LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-        choice(selected: kind == .local, title: L("settings.storage.local"), subtitle: L("settings.storage.localDetail")) { kind = .local }
-        choice(selected: kind == .account, title: L("settings.storage.account"), subtitle: L("settings.storage.accountDetail")) { kind = .account }
-      }
-      if kind == .account {
-        VStack(alignment: .leading, spacing: 12) {
-          labelled(L("settings.serverURL")) {
-            TextField(AppModel.defaultServerURL, text: $serverURL)
-              #if os(iOS)
-              .keyboardType(.URL)
-              #endif
-              .plainInput()
-              .font(.system(size: 14))
-              .padding(.horizontal, 12).frame(height: 40)
-              .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.md))
-              .outlined(radius: Radius.md, color: Palette.input)
-          }
-          if let user = app.accountUser {
-            Label(L("settings.signedIn", user.name), systemImage: "person.crop.circle")
-              .font(.system(size: 14)).foregroundStyle(Palette.foreground)
-          }
-          Text(L("settings.accountHint")).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground).fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      HStack(spacing: 8) {
-        if kind == .local {
-          Button(L("settings.useLocal")) { run { try await app.useStorage(.local) } }
-            .buttonStyle(.typle(.primary, size: .lg))
-            .disabled(working || app.storage == .local)
-        } else {
-          Button(L("settings.signIn")) { run { try await app.signIn(serverURL: serverURL, authenticate: authenticate) } }
-            .buttonStyle(.typle(.primary, size: .lg))
-            .disabled(working)
-          // Signed in, but keeping the data on this iPad for now.
-          if app.accountUser != nil && app.storage == .local && sameServer {
-            Button(L("settings.useAccount")) { run { try await app.useStorage(.account) } }
-              .buttonStyle(.typle(.outline, size: .lg))
-              .disabled(working)
-          }
-        }
-        if app.accountUser != nil {
-          Button(L("settings.signOut"), role: .destructive) {
-            Task {
-              await app.signOut()
-              kind = .local
-              status = nil
-            }
-          }
-          .buttonStyle(.typle(.outline, size: .lg))
-          .disabled(working)
-        }
-        if working { ProgressView().padding(.leading, 4) }
-      }
-      if let status { StatusLabel(status: status, size: 13) }
-      Text(L("settings.current", app.storage == .account ? L("settings.storage.account") : L("settings.storage.local")))
-        .font(.system(size: 12)).foregroundStyle(Palette.mutedForeground)
+  private var packs: some View {
+    settingsCard(icon: "shippingbox", title: L("settings.packs.heading"), description: L("settings.packs.description")) {
+      Button { app.navigate(.welcome) } label: { Label(L("settings.packs.open"), systemImage: "plus") }
+        .buttonStyle(.typle(.outline, size: .lg))
+        .disabled(app.document == nil)
     }
   }
 
-  private var sameServer: Bool {
-    AppModel.serverAddress(serverURL)?.absoluteString == app.serverURL
+  /// RomajiInputTable: the kana with more than one spelling, and how ん and っ are typed.
+  private var romaji: some View {
+    settingsCard(icon: "character.ja", title: L("settings.romaji.heading"), description: L("settings.romaji.description")) {
+      VStack(spacing: 0) {
+        HStack {
+          Text(L("settings.romaji.kana")).frame(width: 80, alignment: .leading)
+          Text(L("settings.romaji.keys"))
+          Spacer()
+        }
+        .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mutedForeground)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        ForEach(romajiExamples + [romajiSyllabicN.kana, romajiSmallTsu.kana], id: \.self) { kana in
+          Hairline()
+          HStack {
+            Text(kana).font(.system(size: 15)).frame(width: 80, alignment: .leading)
+            Text(spellings(kana).joined(separator: " · ")).font(.system(size: 14, design: .monospaced))
+            Spacer()
+          }
+          .padding(.horizontal, 12).padding(.vertical, 8)
+          .accessibilityElement(children: .combine)
+        }
+      }
+      .outlined(radius: Radius.md)
+      Text(L("settings.romaji.syllabicN")).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground).fixedSize(horizontal: false, vertical: true)
+      Text(L("settings.romaji.smallTsu")).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground).fixedSize(horizontal: false, vertical: true)
+    }
   }
 
-  /// The GitHub login in the system's sheet, which shares Safari's sign-in to GitHub.
-  private func authenticate(_ url: URL, _ scheme: String) async throws -> URL {
-    try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: scheme, preferredBrowserSession: .shared)
+  private func spellings(_ kana: String) -> [String] {
+    if kana == romajiSyllabicN.kana { return romajiSyllabicN.romaji }
+    if kana == romajiSmallTsu.kana { return romajiSmallTsu.romaji }
+    return romajiSpellings(kana)
   }
 
   private func settingsCard<Content: View>(icon: String, title: String, description: String, @ViewBuilder content: () -> Content) -> some View {
@@ -148,33 +110,5 @@ struct GeneralSettingsView: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
-  }
-
-  private func labelled<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(label).font(.system(size: 14, weight: .semibold))
-      content()
-    }
-  }
-
-  /// Switches or signs in, and says what came of it. Closing the login sheet is no failure and says nothing.
-  private func run(_ action: @escaping () async throws -> Void) {
-    working = true
-    status = nil
-    Task {
-      do {
-        try await action()
-        if let error = app.loadError {
-          status = .failure(error)
-        } else {
-          status = .done(L("settings.connected", app.lists.count))
-        }
-      } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-        status = nil
-      } catch {
-        status = .failure(error)
-      }
-      working = false
-    }
   }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-// src/core/rankings.ts
+// src/lib/rankings.ts
 
 public let rankingTop = 5
 /// A best set within this many days is marked as improved in the list.

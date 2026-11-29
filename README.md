@@ -37,19 +37,21 @@ Mac 版を配った `Typle-macOS.zip` は Apple の公証（notarization）を�
 
 ## 見た目と操作
 
-Web 版と同じ画面構成・色・部品です。上部バー（ブランド・保存先・ライト／ダーク・アカウント）、幅が 1280pt 以上ならサイドバー、それより狭ければメニューボタンで開くドロワー。色と角丸は typle-r の `src/app/globals.css` の値を `Shared/Design/Theme.swift` に写しています。表示言語（日本語・English）は「一般」でその場で切り替えられます（既定は端末の言語）。
+Web 版と同じ画面構成・色・部品です。上部バー（ブランド・保存先・ライト／ダーク）、幅が 1280pt 以上ならサイドバー、それより狭ければメニューボタンで開くドロワー。色と角丸は typle-r の `src/app/globals.css` の値を `Shared/Design/Theme.swift` に写しています。表示言語（日本語・English）は「一般」でその場で切り替えられます（既定は端末の言語）。
 
 | 画面 | 内容 |
 |---|---|
-| ホーム | 今週のまとめ（練習回数・連続練習・平均正確率・練習時間）、次に練習するリスト、リスト別の推移 |
+| はじめに | 初めて開いたときのツアー（下の節） |
+| ホーム | 今週のまとめ（練習回数・連続練習・平均正確率・練習時間）、次に練習するリスト、リスト別の推移。記録がないうちは「はじめての方へ」のカード（使い方・Typleについて。Web 版のページを開きます）と、見本の記録で作ったダッシュボード（「見本」付き、操作できません）を出します（typle-r v2.67.0・v2.68.0） |
 | 練習 | リストの切り替え、端末の選択、ライブ指標、やり直し（ボタンと Esc）、表示と入力の色分け、次の単語・すべての単語、結果とベストとの比較、ベスト記録5件、Typle Handwriting（下の節） |
 | 単語リスト | 検索・並び替え、作成・編集のページ（単語の追加・削除・ドラッグや「…」での並べ替え、入力する文字が空欄なら表示と同じ、手書き練習に使う印と認識する言語）、CSV・TSV の取り込み、CSV の書き出し、複製、削除 |
 | 練習記録 | 日ごとの一覧、リストと端末での絞り込み、削除 |
 | ベスト記録 | リストごとの順位（正確率順・速さ順）、直近5回の平均。通常・思い出す・Handwriting で分けます |
 | 端末 | 練習する端末の選択と使用回数、追加・変更・削除 |
-| 一般 | 表示言語、保存先、GitHub のログイン・ログアウト |
+| 一般 | 表示言語、関心から公式パックを追加（ツアーを開き直す）、日本語のローマ字入力の対応表 |
 
-- 変換中（日本語・中国語の入力など）の文字は判定せず、確定した文字だけを判定します。自動修正・自動大文字・予測・貼り付け・ドロップは使えません。
+- 変換中（日本語・中国語の入力など）の文字は判定せず、確定した文字だけを判定します。
+- かなを入力する単語は、日本語入力をオフにしてローマ字でも打てます（typle-r v2.64.0。`TypleCore/Sources/TypleCore/Romaji.swift`）。し → shi・si・ci、しゃ → sha・sya のように、よく使うつづりはどれも正解です。かなになるまでのキーは入力欄に入れず、入力欄の下のローマ字の例に出します。かなにならないキーは入力せずにミスとして数えます。つづりの表 `Resources/romaji.json` は typle-r の `src/lib/romajiTable.json` の写しです。自動修正・自動大文字・予測・貼り付け・ドロップは使えません。
 - 練習欄は、iPad が UIKit の `UITextField`（`iPad/Practice/PracticeTextField.swift`）、Mac が AppKit の `NSTextField`（`Mac/Practice/PracticeTextField.swift`）です。
 - CSV の書き出しは、iPad は共有シート、Mac は保存先を選ぶ画面です。
 - ガイド・Typleについては Web 版を開きます。
@@ -60,37 +62,44 @@ Mac だけの操作です（`Mac/MacCommands.swift`）。
 |---|---|
 | ⌘1〜⌘6 | メニューの「移動」から、ホーム・練習する・練習記録・ベスト記録・単語リスト・端末へ |
 | ⌘N | リストを作成 |
-| ⌘, | 一般（表示言語・保存先・ログイン） |
+| ⌘, | 一般（表示言語・公式パックの追加・ローマ字入力） |
 | 任意のキー | 練習欄の外をクリックした後、練習欄に戻る（Web 版と同じく、そのキーは入力しません） |
 
 Esc（練習のやり直し）・Return（結果画面でもう一度）・⌘Return（単語リストの編集で保存）は両方で使えます。
 
 ## 保存先
 
-| 保存先 | 内容 |
-|---|---|
-| この iPad／この Mac（既定） | アプリの Application Support の `workspace.json`。形は Web 版のブラウザー保存と同じです。読めないファイルは上書きしません |
-| アカウント（GitHub） | Web 版の Typle（既定は本番の `https://typle-r-six.vercel.app`）に GitHub でログインし、Web 版と同じアカウントの単語リスト・記録・端末を、Go のバックエンドの `/api/workspace` で読み書きします（iPad は v0.56.0、Mac は v0.60.0 から） |
+データはアプリの Application Support の `workspace.json` に保存します（この iPad／この Mac）。形は Web 版のブラウザー保存と同じで、読めないファイルは上書きしません。保存できるのは 1 MiB までです。
 
-- 2つのデータは別々で、切り替えてもコピーしません。
-- アカウントでも、端末内と同じくすべての操作ができます。変更のたびに、読み込んだときの `revision` を付けてデータ全体を保存します。別の画面で先に保存されていたとき（`409 conflict`）は、最新を読み直して同じ変更をやり直します（3回まで）。
-- アカウントの単語パック（typle-r v0.91.0 から）は画面に出しませんが、読み込んだまま保存し、パックごとに単語リストを並べ替えたりしません。フォロー中の公式パックのリストは、サーバーが単語を空で返すため（typle-r v2.1.0 から）、同梱の公式パックのカタログ（`catalog.json`）から単語を戻して練習できるようにし、保存では単語を送りません。公式パックのリストは Web 版と同じく編集・削除できず（一覧に「公式」と出ます）、複製すると自分のリストとして編集できます。アプリで作ったリストは、保存のときにそのリストの名前のパックに入ります。一度も保存していないアカウントは、公式パックをすべてフォローした状態で始まります（Web 版の関心の既定がすべてを選ぶのと同じ）。
-- ログインは「一般」の「GitHub でログイン」で、システムのログイン画面（`ASWebAuthenticationSession`。Safari の GitHub のログインを使えます）が開きます。サーバーには `client=ipad`・`client=macos` で始めます。流れは [typle-r の README の「iPad と Mac と Android と Windows のログイン」](https://github.com/Sparklingstadt/typle-r#ipad-と-mac-と-android-と-windows-のログイン) にあります。受け取ったトークンは端末のキーチェーンにだけ保存し、ログインから30日で切れます（延長しません）。切れたら、もう一度ログインしてください。
-- ログアウトするとトークンを消して端末内の保存に戻ります。ログインしたまま端末内に切り替え、あとで「アカウントに切り替える」で戻ることもできます。
-- サーバーの URL は https だけです。http は `localhost`・`127.0.0.1`・`*.local` に限ります。手元や同じネットワークの Mac で Web 版（typle-r の `npm run dev`）を動かして試すときに使います。GitHub の OAuth App の callback URL がサーバー（`AUTH_URL`）のものである必要があり、開発用ログインはアプリでは使えません。
+- 一度も保存していない端末は、Web 版の `/play` がパックのない人に出す入門の公式パック3つ（英語：基礎・Linuxコマンド：基本・中国語：HSK5級レベル単語①）のリストを出し、最初の保存でそれを自分のリストとして保存します。公式リストは typle-r v2.71.0 で 320 件（約 1.2 MB）になり、すべては保存できないためです。ツアーで選んだときは、選んだパックのリストだけで始めます。
+- **アカウント（GitHub のログイン）はなくなりました（v0.67.0）。** typle-r v2.55.0 でアプリのログイン（`/api/auth/signin?client=…`・`/api/auth/token`・アプリのトークン）がなくなり、それまでのトークンも通らなくなったためです。更新後の初回起動で、保存先の設定・アカウントの情報・キーチェーンのトークンを消します。アカウントにあったデータは Web 版で見られます。端末のデータは移しません。
+- TypleCore の `AccountWorkspace.swift`・`Packs.swift` のフォローの処理（Web 版のアカウントの形の読み書き）は、Web 版の形の確認のためにテストとともに残しています。アプリからは使いません。
 - Mac 版は App Sandbox の中で動き、使う権限はネットワークへの接続と、自分で選んだファイルの読み書きだけです（`Mac/Typle.entitlements`）。
-- v0.65.0 ではワークスペースの読み書きを GraphQL（`POST /api/graphql`）にしていましたが、v0.66.0 で REST の `/api/workspace`（`GET`・`PUT`）に戻しました。ログインは `/api/auth/*` です。
-- v0.55.0 までの「アカウント（API）」（自分で立てる `/api/v1` に GitHub のトークンでつなぐ）はなくなりました。更新後の初回起動で、その設定とトークンを消して端末内の保存に戻ります。
+- v0.55.0 までの「アカウント（API）」（自分で立てる `/api/v1`）、v0.56.0〜v0.66.0 の「アカウント（GitHub）」の経緯は git の履歴にあります。
+
+## はじめに（ツアー、v0.67.0）
+
+Web 版の `/welcome`（typle-r v2.61.0・v2.65.0）と同じく、何も保存していない端末で初めて開くと、ホームと練習の代わりにツアーを出します（`Shared/Welcome/WelcomeTourView.swift`、規則は `TypleCore/Sources/TypleCore/Welcome.swift`）。
+
+1. 関心を選ぶ：語学はその言語の文字（中文・Русский など）に名前を添えたキー、プログラミングは等幅のキー。選ぶたびに右の「あなたの最初の練習」に入門パックと最初の単語が並びます。関心と入門パックの対応表（`welcomePackIds`）は Web 版の `WELCOME_PACKS` と同じです
+2. パックを選ぶ：同じカードにチェックが付き、「追加する」で選んだパックのリストを保存します。端末には公式パックをフォローする仕組みがないので、リストを自分のリストとして写します
+3. 練習を始める：最初のリストの最初の単語が自分で打たれていく見本と、「練習を始める」
+
+- 「あとで」（Esc）で閉じると、印（UserDefaults の `typle-r:welcome-dismissed`）を付けてホームへ移り、入門パック3つのリストで始めます。一度保存した端末にも出ません。
+- キーボード：Return でそのステップの主ボタン、Esc で「あとで」、ステップ2で 1〜9 でチェックの切り替え、← で関心に戻ります。
+- 「一般」の「関心から公式パックを追加」でいつでも開き直せます。保存したあとに開いたときは、選んだパックのリストを今のリストの後ろに足します（同じ ID のリストは足しません）。アプリには公式パックの一覧（Web 版のカタログ）がないため、ほかの公式パックはここから足します。
+- 視差効果を減らす設定では、見出しを最初から全部出し、入力の見本を打ち終わった形で止めます。
+- Web 版にある関心の保存（`/interests`）は、アプリに関心の画面がないのでしません。
 
 ## 構成
 
 | 場所 | 内容 |
 |---|---|
-| `TypleCore/` | Foundation だけに依存する Swift Package。typle-r の `src/core` の入力判定・記録・ベスト・ランキング・単語リスト・端末・CSV と、公式パックのカタログ（`src/plugins/packs` から作る `catalog.json`）。`swift test` で確認します |
-| `Shared/` | 両方のアプリの SwiftUI のコード。`Shell/`（上部バー・サイドバー・ドロワーの画面の枠）、`Design/`（色と角丸の `Theme.swift`、ボタン・入力欄・バッジなどの部品）、`Storage/`（端末内とアカウント、ログイン）、`Practice/`、`Lists/`、`Records/`、`Devices/`、`Resources/`（文言）。Mac で違うところは `#if os(macOS)` と `Support/Platform.swift`（ログインの `client`、保存データの名前など）、`Design/PlatformStyles.swift`（入力欄・メニュー・シートの見た目） |
+| `TypleCore/` | Foundation だけに依存する Swift Package。typle-r の `src/lib`（v2.50.0 より前は `src/core`）の入力判定・記録・ベスト・ランキング・単語リスト・端末・CSV と、公式パックのカタログ（`src/lib/packs` から作る `catalog.json`）、ローマ字入力、ツアーの規則。`swift test` で確認します |
+| `Shared/` | 両方のアプリの SwiftUI のコード。`Shell/`（上部バー・サイドバー・ドロワーの画面の枠）、`Design/`（色と角丸の `Theme.swift`、ボタン・入力欄・バッジなどの部品）、`Storage/`（端末内の保存）、`Welcome/`（ツアー）、`Practice/`、`Lists/`、`Records/`、`Devices/`、`Resources/`（文言）。Mac で違うところは `#if os(macOS)` と `Support/Platform.swift`（保存データの名前など）、`Design/PlatformStyles.swift`（入力欄・メニュー・シートの見た目） |
 | `iPad/` | iPad 版だけのもの：練習欄（UIKit）とアイコン |
 | `Mac/` | Mac 版だけのもの：練習欄（AppKit）、メニューバー・CSV の保存・スクリーンショット（`MacCommands.swift`）、アイコン、entitlements、`Shared/` の文言のうち「iPad」「タップ」を含むものの Mac 版（`Resources/*/Mac.strings`） |
-| `TypleUITests/` | iPad のシミュレーターを回してスクリーンショットを撮るだけの UI テスト |
+| `TypleUITests/` | iPad のシミュレーターを回す UI テストと、初回起動のツアーからローマ字での練習までの UI テスト（`WelcomeTourTests.swift`。`-TypleFresh YES` で空の一時フォルダーから始めます） |
 | `project.yml` | XcodeGen の設定（`TypleiPad`・`TypleMac`・`TypleUITests` の3つのターゲット） |
 | `tests/` | 文言とプロジェクトの構成の確認（Node.js） |
 
@@ -101,16 +110,16 @@ Esc（練習のやり直し）・Return（結果画面でもう一度）・⌘Re
 ```sh
 cd TypleCore && swift test        # 共通の規則
 node --test tests/                # 文言とプロジェクトの構成
-TYPLE_R=../typle-r node --test tests/   # 公式パックのカタログも
+TYPLE_R=../typle-r node --test tests/   # 公式パックのカタログとローマ字の表も
 ```
 
 - CI のワークフローはありません（typle-r v0.70.0 で削除）。`swift test` と、iPad シミュレーター向け・Mac 向けの両方のビルドは Mac の手元で行います。
-- `tests/strings.test.cjs` が、使っている文言が日本語・英語の両方にあり、プレースホルダーがそろっているか、「iPad」「タップ」を含む文言すべてに Mac 版があるか、2つのターゲットが `Shared/` とそれぞれの練習欄をビルドするかを確かめます。`TYPLE_R` に typle-r の手元のフォルダーを指定すると、公式パックのカタログ（`catalog.json`）が typle-r の `src/plugins/packs` から作ったものと同じかも確かめます。指定しなければ、このテストは飛ばします。
+- `tests/strings.test.cjs` が、使っている文言が日本語・英語の両方にあり、プレースホルダーがそろっているか、「iPad」「タップ」を含む文言すべてに Mac 版があるか、2つのターゲットが `Shared/` とそれぞれの練習欄をビルドするかを確かめます。`TYPLE_R` に typle-r の手元のフォルダーを指定すると、公式パックのカタログ（`catalog.json`）が typle-r の `src/lib/packs` から作ったものと同じか、ローマ字の表（`romaji.json`）が `src/lib/romajiTable.json` と同じかも確かめます。指定しなければ、このテストは飛ばします。
 - サンプルデータ（`-TypleDemo YES`、`Shared/Support/DemoData.swift`）で起動すると、各ページを実データに触れずに表示できます。Mac は Debug ビルドを `-TypleDemo YES -TypleSnapshot <ファイル>` で起動すると、ウインドウを PNG で保存して終わります。アプリは App Sandbox の中で動くため、保存先は `~/Library/Containers/io.github.sparklingstadt.typle/Data/tmp/` の下にします。
 
 ## 公式パックを Web 版に合わせる
 
-`TypleCore/Sources/TypleCore/Resources/catalog.json` は、typle-r の `src/plugins/packs`（`commands/manifest.json` の順の各リスト）から作る公式パックのカタログです。Web 版の `officialPacks`・Go の `OfficialPacks` と同じパック・リスト・ID になります。直接書き換えず、typle-r で公式のリストが変わったら作り直し、`TYPLE_R` を指定したテストで同じになったことを確かめます。この端末で使う最初の単語リストも、このカタログのリストです。
+`TypleCore/Sources/TypleCore/Resources/catalog.json` は、typle-r の `src/lib/packs`（v2.43.3 から。`commands/manifest.json` の順の各リスト）から作る公式パックのカタログです。Web 版の `officialPacks` と同じパック・リスト・ID で、Handwriting に使える公式リストの印（`writing`）も写します。直接書き換えず、typle-r で公式のリストが変わったら作り直し、`TYPLE_R` を指定したテストで同じになったことを確かめます。端末の最初の単語リストとツアーのパックも、このカタログから取ります。
 
 ```sh
 node scripts/catalog.cjs ../typle-r

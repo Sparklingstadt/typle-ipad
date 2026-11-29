@@ -43,7 +43,8 @@ struct TypingPracticeView: View {
         if showResume { resumeButton }
       }
       VStack(spacing: 10) {
-        let invalid = comparison.errorIndex != nil
+        // A key that typed no kana is not entered (romaji); it is shown like a wrong character.
+        let invalid = comparison.errorIndex != nil || session.missed
         PracticeTextField(
           text: session.input, placeholder: L("practice.word.placeholder"),
           focusRequest: model.focusRequest,
@@ -51,6 +52,7 @@ struct TypingPracticeView: View {
             guard let current = model.list(in: app.lists) else { return }
             model.enter(value, list: current, device: app.chosenPracticeDevice, app: app)
           },
+          currentText: { model.session.input },
           onComposingChange: { model.setComposing($0) },
           onFocusChange: { focused in
             inputFocused = focused
@@ -66,6 +68,14 @@ struct TypingPracticeView: View {
               .padding(-4)
           )
           .frame(maxWidth: 440)
+        // Kana are typed in romaji: a spelling of the word is shown, following the keys already typed (typle-r v2.64.0).
+        if let guide = romajiGuide(word.input, position: session.input.unicodeScalars.count, typed: session.romajiTyped, pending: session.pendingKana) {
+          (Text(guide.typed).foregroundColor(Palette.mutedForeground.opacity(0.7)) + Text(guide.rest).foregroundColor(Palette.foreground))
+            .font(.system(size: 16, design: .monospaced))
+            .tracking(0.5)
+            .multilineTextAlignment(.center)
+            .accessibilityLabel(L("practice.word.romaji") + " " + guide.typed + guide.rest)
+        }
         feedback(comparison)
       }
       .padding(.horizontal, 24)
@@ -92,7 +102,7 @@ struct TypingPracticeView: View {
 
   private func feedback(_ comparison: InputComparison) -> some View {
     Group {
-      if let errorIndex = comparison.errorIndex {
+      if let errorIndex = comparison.errorIndex ?? (model.session.missed ? model.session.input.unicodeScalars.count : nil) {
         Label(L("practice.feedback.mismatch", errorIndex + 1), systemImage: "exclamationmark.circle")
           .font(.system(size: 13, weight: .medium))
           .foregroundStyle(Palette.destructive)

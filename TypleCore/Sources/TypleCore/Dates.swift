@@ -1,6 +1,6 @@
 import Foundation
 
-// The forms Typle stores (see server/internal/workspace/time.go): toISOString for its own records, and the slash
+// The forms Typle stores (read with Date.parse in typle-r's src/lib): toISOString for its own records, and the slash
 // form of the sample lists and lists from before ISO dates. Like Date.parse, a date without a time is UTC, and a
 // time without a zone is local.
 private let isoFractional: ISO8601DateFormatter = {

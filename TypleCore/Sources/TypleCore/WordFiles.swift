@@ -1,6 +1,6 @@
 import Foundation
 
-// src/plugins/formats/delimited.ts
+// src/lib/wordFormat.ts
 
 /// Larger word files are refused before they are read.
 public let maxImportBytes = 1024 * 1024
@@ -16,7 +16,7 @@ public enum WordFileFormat: String, CaseIterable, Sendable {
   }
 }
 
-/// wordFilename (src/plugins/formats/index.ts): a file name for a list's words that every system can save. Characters
+/// wordFilename (src/lib/wordFormat.ts): a file name for a list's words that every system can save. Characters
 /// a path cannot have and control characters become `_`; dots and spaces at either end are dropped; the name is cut to
 /// 80 UTF-16 units, as JavaScript's `slice`, without splitting a character (where JavaScript would leave half of one);
 /// an empty name becomes `word-list`; and a Windows device name such as `CON` gets a `_` in front.

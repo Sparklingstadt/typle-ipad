@@ -11,6 +11,9 @@ struct PracticeTextField: NSViewRepresentable {
   /// Changing this number focuses the field.
   var focusRequest: Int
   var onCommit: (String) -> Void
+  /// The judged input as it is after a commit. A key the practice did not enter (a wrong key, or one of a kana not yet
+  /// complete in romaji) leaves it unchanged, which SwiftUI may not pass on, so the field is set back to it.
+  var currentText: (() -> String)? = nil
   var onComposingChange: (Bool) -> Void
   var onFocusChange: (Bool) -> Void
   var onEscape: () -> Void
@@ -61,7 +64,12 @@ struct PracticeTextField: NSViewRepresentable {
         composing = isComposing
         parent.onComposingChange(isComposing)
       }
-      if !isComposing { parent.onCommit(editor.string) }
+      if !isComposing {
+        parent.onCommit(editor.string)
+        guard let current = parent.currentText?(), editor.string != current else { return }
+        editor.string = current
+        editor.setSelectedRange(NSRange(location: (current as NSString).length, length: 0))
+      }
     }
 
     func controlTextDidEndEditing(_ notification: Notification) { parent.onFocusChange(false) }

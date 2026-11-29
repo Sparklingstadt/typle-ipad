@@ -1,9 +1,9 @@
 import Foundation
 import TypleCore
 
-/// Where a workspace is kept: on this iPad, or in the GitHub account through the web app's Go backend. Each store keeps
-/// the document it last read or wrote, and applies every change to that, so changes made while another is in flight
-/// are not lost.
+/// Where a workspace is kept. Only this device's file is left (the account went with typle-r v2.55.0). A store keeps the
+/// document it last read or wrote, and applies every change to that, so changes made while another is in flight are not
+/// lost.
 @MainActor
 protocol WorkspaceStore: AnyObject {
   /// Names the data the stored device choice belongs to, like `typle-r:device:<accountId>` in the web app.
@@ -32,6 +32,9 @@ final class LocalWorkspaceStore: WorkspaceStore {
     let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     url = base.appendingPathComponent("workspace.json")
   }
+
+  /// How many times the file was saved; 0 before the first save, while the starting lists are shown. Nil until read.
+  var revision: Int? { file?.revision }
 
   func load() async throws -> WorkspaceDocument {
     file = nil
@@ -86,6 +89,16 @@ final class LocalWorkspaceStore: WorkspaceStore {
       return document
     }
     return (document, copy!)
+  }
+
+  /// Adds the lists of official packs (the tour). Before the first save the starting lists are only shown, so `replacing`
+  /// them saves the chosen packs' lists alone, as a new account of the web app holds only the packs it follows.
+  func addOfficialPacks(_ entries: [OfficialPack], replacing: Bool) async throws -> WorkspaceDocument {
+    try change { document in
+      var document = document
+      document.lists = addOfficialLists(replacing ? [] : document.lists, entries)
+      return document
+    }
   }
 
   func deleteList(id: String) async throws -> WorkspaceDocument {

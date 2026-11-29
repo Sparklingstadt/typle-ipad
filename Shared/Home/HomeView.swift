@@ -2,7 +2,8 @@ import SwiftUI
 import TypleCore
 
 /// The home dashboard (src/components/Dashboard/Dashboard.tsx): this week's summary, lists to practise next and each
-/// list's trend. With no records yet it shows how to start instead.
+/// list's trend. With no records yet it shows how to start instead, the guide and about pages as cards (typle-r v2.68.0),
+/// and the dashboard as it reads with a week of practice, from sample lists (v2.67.0).
 struct HomeView: View {
   @Environment(AppModel.self) private var app
   @State private var now = Date()
@@ -24,10 +25,68 @@ struct HomeView: View {
   }
 
   private var welcome: some View {
+    VStack(alignment: .leading, spacing: 32) {
+      VStack(alignment: .leading, spacing: 16) {
+        Text(L("home.welcomeTitle")).font(.system(size: 30, weight: .regular))
+        Text(L("home.welcomeDescription")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
+        startButtons
+      }
+      helpCards
+      preview
+    }
+  }
+
+  /// The web app's guide and about pages, as cards that open them in the browser (HelpCards).
+  private var helpCards: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(L("home.help.title")).font(.system(size: 18)).accessibilityAddTraits(.isHeader)
+      LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        helpCard(L("home.help.guide.title"), L("home.help.guide.text"), icon: "book", path: "guide")
+        helpCard(L("home.help.about.title"), L("home.help.about.text"), icon: "info.circle", path: "about")
+      }
+    }
+  }
+
+  private func helpCard(_ title: String, _ text: String, icon: String, path: String) -> some View {
+    Link(destination: webAppURL.appendingPathComponent(path)) {
+      HStack(spacing: 16) {
+        IconTile(systemName: icon)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(title).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.foreground)
+          Text(text).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "arrow.up.right").font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
+      }
+      .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .card(radius: Radius.xl)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+
+  /// Before the first record, the dashboard drawn from sample lists. It is only to look at: it takes no taps, and
+  /// VoiceOver reads its heading and description only.
+  private var preview: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text(L("home.welcomeTitle")).font(.system(size: 30, weight: .regular))
-      Text(L("home.welcomeDescription")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
-      startButtons
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+          Text(L("home.preview.title")).font(.system(size: 20))
+          Pill(height: 22) { Text(L("home.preview.badge")) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        Text(L("home.preview.text")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground).fixedSize(horizontal: false, vertical: true)
+      }
+      VStack(alignment: .leading, spacing: 44) {
+        dashboardSections(sampleLists(now: now, weekStart: startOfWeek(now)))
+      }
+      .padding(24)
+      .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.border, style: StrokeStyle(lineWidth: 1, dash: [6, 4])))
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
     }
   }
 
@@ -40,14 +99,20 @@ struct HomeView: View {
 
   @ViewBuilder
   private var dashboard: some View {
-    let summary = summarize(app.lists, now: now)
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 8) {
         Text(L("dashboard.title")).font(.system(size: 30, weight: .regular))
-        Text(app.storage == .account ? L("dashboard.sourceAccount") : L("dashboard.sourceLocal")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
+        Text(L("dashboard.sourceLocal")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
       }
       startButtons
     }
+    dashboardSections(app.lists)
+  }
+
+  /// The summary of the records of `lists`: the app's, or the sample's in the preview.
+  @ViewBuilder
+  private func dashboardSections(_ lists: [WordList]) -> some View {
+    let summary = summarize(lists, now: now)
     section(L("dashboard.week.title"), L("dashboard.week.description", Format.dateWithWeekday(summary.weekStart),
                                           Format.dateWithWeekday(Calendar.current.date(byAdding: .day, value: 6, to: summary.weekStart)!))) {
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
@@ -65,11 +130,11 @@ struct HomeView: View {
       }
     }
     section(L("dashboard.next.title"), L("dashboard.next.description", staleDays, Int(lowAccuracy))) {
-      nextLists
+      nextLists(lists)
     }
     section(L("dashboard.trends.title"), L("dashboard.trends.description")) {
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
-        ForEach(listTrends(app.lists)) { trend in TrendCard(trend: trend, now: now) }
+        ForEach(listTrends(lists)) { trend in TrendCard(trend: trend, now: now) }
       }
     }
   }
@@ -101,8 +166,8 @@ struct HomeView: View {
     .accessibilityElement(children: .combine)
   }
 
-  private var nextLists: some View {
-    let items = TypleCore.nextLists(app.lists, now: now)
+  private func nextLists(_ lists: [WordList]) -> some View {
+    let items = TypleCore.nextLists(lists, now: now)
     return Group {
       if items.isEmpty {
         Text(L("dashboard.next.allPractised")).font(.system(size: 14)).padding(16).frame(maxWidth: .infinity, alignment: .leading).outlined()

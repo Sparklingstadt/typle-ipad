@@ -1,7 +1,7 @@
 import Foundation
 
 /// An error that names a message under `errors` instead of carrying text, so the app shows it in the reader's
-/// language (as AppError does in src/core/appError.ts). `values` fill `{name}` placeholders in the message.
+/// language (as AppError does in src/lib/appError.ts). `values` fill `{name}` placeholders in the message.
 public struct TypleError: Error, Equatable, Sendable {
   public let key: String
   public let values: [String: String]
@@ -69,7 +69,7 @@ public struct StoredRecord: Codable, Hashable, Sendable {
     self.mode = mode
   }
 
-  /// `"mode": null` is refused, as the web app and Go do: the key is either absent or holds a mode.
+  /// `"mode": null` is refused, as the web app does: the key is either absent or holds a mode.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decodeIfPresent(String.self, forKey: .id)
@@ -99,7 +99,7 @@ public struct WordList: Codable, Hashable, Identifiable, Sendable {
   public var createdAt: String
   /// The word pack of an account's list (v0.91.0); nil for the lists of this device and of accounts saved before packs.
   public var packId: String?
-  /// Set on the lists of a followed official pack: the official list it is kept equal to (src/core/followedPacks.ts).
+  /// Set on the lists of a followed official pack: the official list it is kept equal to (src/lib/followedPacks.ts).
   public var origin: ListOrigin?
   /// Set when the author lets the list be practised by handwriting (Typle Handwriting); left out otherwise.
   public var writing: WritingMark?

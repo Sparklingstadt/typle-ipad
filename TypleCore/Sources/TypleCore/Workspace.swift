@@ -1,14 +1,10 @@
 import Foundation
 
-/// The lists this device starts with: those of the official packs (catalog.json), each with its pack's category and
-/// tags. They are shown until the first save, which keeps them as this device's own lists.
+/// The lists this device starts with: those of the starter packs (starterPacks), shown until the first save, which keeps
+/// them as this device's own lists. All the official lists (1.2 MB since typle-r v2.71.0) would not fit in a workspace;
+/// the tour (Welcome.swift) starts with the packs a person chooses instead.
 public func initialLists() -> [WordList] {
-  officialPacks().flatMap { entry in
-    entry.lists.map { item in
-      WordList(id: item.id, name: item.name, words: item.words, createdAt: item.createdAt,
-               category: entry.pack.category, tags: entry.pack.tags, levels: (item.levels ?? []).isEmpty ? nil : item.levels)
-    }
-  }
+  officialLists(starterPacks())
 }
 
 /// The local workspace file, in the shape of the web app's browser storage (`typle-r:guest-workspace:v1`).

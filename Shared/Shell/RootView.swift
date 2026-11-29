@@ -75,6 +75,7 @@ struct RootView: View {
     } else {
       switch app.route {
       case .home: HomeView()
+      case .welcome: WelcomeTourView()
       case .practice: PracticeView()
       case .records: RecordsView()
       case .rankings: RankingsView()

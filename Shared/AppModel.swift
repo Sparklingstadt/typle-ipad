@@ -6,15 +6,8 @@ enum Appearance: String {
   case system, light, dark
 }
 
-enum StorageKind: String, CaseIterable, Identifiable {
-  /// This iPad's file, the default.
-  case local
-  /// The GitHub account, the same data as the web app's after its login.
-  case account
-  var id: String { rawValue }
-}
-
-/// The app's state: the workspace of the chosen store and the choices remembered on this iPad.
+/// The app's state: the workspace kept on this iPad and the choices remembered on it. Since typle-r v2.55.0 the web app
+/// has no login for the apps, so the workspace is always this device's own.
 @MainActor
 @Observable
 final class AppModel {
@@ -28,13 +21,10 @@ final class AppModel {
   /// A list another screen asked the practice screen to open, like `/play?list=<id>`.
   var practiceRequest: String? = nil
 
-  private(set) var storage: StorageKind
-  /// The web app the account is on.
-  private(set) var serverURL: String
-  /// Who the iPad signed in as, while it has a token.
-  private(set) var accountUser: AccountUser?
-  private(set) var store: any WorkspaceStore
+  private(set) var store: LocalWorkspaceStore
   private(set) var document: WorkspaceDocument? = nil
+  /// The revision of the workspace shown: 0 until the first save. Nil until it is read.
+  private(set) var revision: Int? = nil
   private(set) var loading = false
   private(set) var loadError: String? = nil
 
@@ -48,21 +38,19 @@ final class AppModel {
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
-    // The self-hosted API (storage "api") is gone; its choice falls back to this iPad.
-    Keychain.removeLegacyToken()
-    var storage = StorageKind(rawValue: defaults.string(forKey: "typle-r:storage") ?? "") ?? .local
-    let serverURL = defaults.string(forKey: "typle-r:server-url") ?? Self.defaultServerURL
-    let accountUser = Keychain.token() == nil ? nil : defaults.data(forKey: "typle-r:account").flatMap { try? JSONDecoder().decode(AccountUser.self, from: $0) }
-    if accountUser == nil { storage = .local }
-    self.storage = storage
-    self.serverURL = serverURL
-    self.accountUser = accountUser
+    // The account (and before it the self-hosted API) is gone; what the app kept for it is forgotten.
+    Keychain.removeTokens()
+    for key in ["typle-r:storage", "typle-r:server-url", "typle-r:account"] { defaults.removeObject(forKey: key) }
     liveStatsVisible = !defaults.bool(forKey: "typle-r:live-stats-hidden")
     let language = AppLanguage(rawValue: defaults.string(forKey: "typle-r:language") ?? "") ?? .preferred
     self.language = language
     Localization.use(language)
     appearance = Appearance(rawValue: defaults.string(forKey: "typle-r:theme") ?? "") ?? .system
     #if DEBUG
+    if let fresh = DemoData.freshStore(defaults: defaults) {
+      store = fresh
+      return
+    }
     if let demo = DemoData.store(defaults: defaults) {
       store = demo
       selectedDeviceId = nil
@@ -73,7 +61,7 @@ final class AppModel {
       return
     }
     #endif
-    let store = Self.makeStore(storage, serverURL: serverURL, user: accountUser) ?? LocalWorkspaceStore()
+    let store = LocalWorkspaceStore()
     self.store = store
     selectedDeviceId = defaults.string(forKey: "typle-r:device:\(store.accountId)")
   }
@@ -99,28 +87,6 @@ final class AppModel {
     defaults.set(!visible, forKey: "typle-r:live-stats-hidden")
   }
 
-  /// The web app in production (docs/release-workflow.md).
-  static let defaultServerURL = "https://typle-r-six.vercel.app"
-
-  private static func makeStore(_ storage: StorageKind, serverURL: String, user: AccountUser?) -> (any WorkspaceStore)? {
-    switch storage {
-    case .local: return LocalWorkspaceStore()
-    case .account:
-      guard let url = serverAddress(serverURL), let token = Keychain.token(), let user else { return nil }
-      return AccountWorkspaceStore(baseURL: url, token: token, accountId: user.id) { Keychain.setToken($0) }
-    }
-  }
-
-  /// An HTTPS address, since the token must not travel in plain text. Plain HTTP is allowed for this iPad itself
-  /// and local network names only, as when the web app runs on a Mac next to it (npm run dev).
-  static func serverAddress(_ text: String) -> URL? {
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let url = URL(string: trimmed), let host = url.host, !host.isEmpty else { return nil }
-    if url.scheme == "https" { return url }
-    if url.scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local")) { return url }
-    return nil
-  }
-
   var lists: [WordList] { document?.lists ?? [] }
   var devices: [PracticeDevice] { document?.devices ?? [] }
   var defaultDeviceName: String { L("format.defaultDevice") }
@@ -144,6 +110,10 @@ final class AppModel {
       // A store switched while this one was loading has its own load.
       guard current === store else { return }
       document = loaded
+      revision = current.revision
+      // Someone who has saved nothing and has not closed the tour starts there, from the home and practice screens
+      // (useWelcomeRedirect).
+      if (route == .home || route == .practice) && shouldWelcome(revision: revision, dismissed: welcomeDismissed) { route = .welcome }
     } catch {
       guard current === store else { return }
       document = nil
@@ -152,46 +122,34 @@ final class AppModel {
     loading = false
   }
 
-  /// Signs in with GitHub through the web app at serverURL, and then keeps the workspace in that account.
-  /// `authenticate` shows the login (ASWebAuthenticationSession) and returns the URL it ended at.
-  func signIn(serverURL text: String, authenticate: (URL, String) async throws -> URL) async throws {
-    guard let url = Self.serverAddress(text) else { throw TypleError("accountInvalidURL") }
-    let login = AccountLogin(baseURL: url)
-    let (token, user) = try await login.finish(try await authenticate(login.signinURL, AccountLogin.callbackScheme))
-    guard Keychain.setToken(token), let saved = try? JSONEncoder().encode(user) else { throw TypleError("accountKeychainFailed") }
-    serverURL = url.absoluteString
-    defaults.set(serverURL, forKey: "typle-r:server-url")
-    defaults.set(saved, forKey: "typle-r:account")
-    accountUser = user
-    try await useStorage(.account)
-  }
-
-  /// Switches where the workspace is kept. The two are separate and nothing is copied between them.
-  func useStorage(_ kind: StorageKind) async throws {
-    guard let next = Self.makeStore(kind, serverURL: serverURL, user: accountUser) else { throw TypleError("accountLoginRequired") }
-    storage = kind
-    defaults.set(kind.rawValue, forKey: "typle-r:storage")
-    store = next
-    document = nil
-    selectedDeviceId = defaults.string(forKey: "typle-r:device:\(next.accountId)")
-    await reload()
-  }
-
-  /// Forgets the token and goes back to this iPad's data. The token is a signed value the backend keeps no record of,
-  /// as the web app's cookie is, so there is nothing to revoke.
-  func signOut() async {
-    Keychain.setToken(nil)
-    defaults.removeObject(forKey: "typle-r:account")
-    accountUser = nil
-    try? await useStorage(.local)
-  }
-
   // MARK: Changes. Each throws the reason it failed, for the screen to show; the shown data stays as it was.
 
-  private func apply(_ change: (any WorkspaceStore) async throws -> WorkspaceDocument) async throws {
+  private func apply(_ change: (LocalWorkspaceStore) async throws -> WorkspaceDocument) async throws {
     let current = store
     let next = try await change(current)
-    if current === store { document = next }
+    if current === store {
+      document = next
+      revision = current.revision
+    }
+  }
+
+  // MARK: The tour
+
+  /// The stores whose tour was closed or finished (`typle-r:welcome-dismissed`, an array of account ids as on the web).
+  private var welcomeDismissed: Bool {
+    (defaults.stringArray(forKey: "typle-r:welcome-dismissed") ?? []).contains(store.accountId)
+  }
+
+  func dismissWelcome() {
+    var marks = defaults.stringArray(forKey: "typle-r:welcome-dismissed") ?? []
+    guard !marks.contains(store.accountId) else { return }
+    marks.append(store.accountId)
+    defaults.set(marks, forKey: "typle-r:welcome-dismissed")
+  }
+
+  /// Adds the lists of the chosen official packs; `replacing` the starting lists before the first save.
+  func addOfficialPacks(_ entries: [OfficialPack], replacing: Bool) async throws {
+    try await apply { try await $0.addOfficialPacks(entries, replacing: replacing) }
   }
 
   func saveList(_ list: WordList, editing: Bool) async throws {

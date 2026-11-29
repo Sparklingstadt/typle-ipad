@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import TypleCore
 
-// Normal, recall and writing runs are ranked apart (src/core/records.ts, src/core/rankings.ts).
+// Normal, recall and writing runs are ranked apart (src/lib/records.ts, src/lib/rankings.ts).
 final class PracticeModeTests: XCTestCase {
   let words = [Word(display: "a", input: "a"), Word(display: "b", input: "b")]
 
