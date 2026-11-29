@@ -1,8 +1,8 @@
 import SwiftUI
 import TypleCore
 
-/// The home dashboard (src/components/Dashboard/Dashboard.tsx): this week's summary, lists to practise next and each
-/// list's trend. With no records yet it shows how to start instead, the guide and about pages as cards (typle-r v2.68.0),
+/// The home dashboard (src/components/Dashboard/Dashboard.tsx): this week's summary, lists to practise next, weak
+/// words and each list's trend. With no records yet it shows how to start instead, the guide and about pages as cards (typle-r v2.68.0),
 /// and the dashboard as it reads with a week of practice, from sample lists (v2.67.0).
 struct HomeView: View {
   @Environment(AppModel.self) private var app
@@ -132,6 +132,9 @@ struct HomeView: View {
     section(L("dashboard.next.title"), L("dashboard.next.description", staleDays, Int(lowAccuracy))) {
       nextLists(lists)
     }
+    section(L("dashboard.weak.title"), L("dashboard.weak.description", weakRuns)) {
+      weakWordLists(lists)
+    }
     section(L("dashboard.trends.title"), L("dashboard.trends.description")) {
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
         ForEach(listTrends(lists)) { trend in TrendCard(trend: trend, now: now) }
@@ -206,6 +209,66 @@ struct HomeView: View {
     }
     .padding(.horizontal, 20)
     .padding(.vertical, 16)
+  }
+
+  /// WeakWords: for each list with weak words, the words missed most in its latest runs and a button that practises
+  /// only them (not recorded, as any review).
+  @ViewBuilder
+  private func weakWordLists(_ lists: [WordList]) -> some View {
+    let items = weakLists(lists)
+    if items.isEmpty {
+      Text(L("dashboard.weak.none")).font(.system(size: 14)).padding(16).frame(maxWidth: .infinity, alignment: .leading).outlined()
+    } else {
+      VStack(spacing: 16) {
+        ForEach(items, id: \.list.id) { item in weakCard(item) }
+      }
+    }
+  }
+
+  private func weakCard(_ item: WeakList) -> some View {
+    let shown = 6
+    let rest = item.words.count - shown
+    return VStack(alignment: .leading, spacing: 12) {
+      Text(item.list.name).font(.system(size: 16, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+        ForEach(item.words.prefix(shown), id: \.word.input) { weak in weakWord(weak) }
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(L("dashboard.weak.wordsOf", item.list.name))
+      if rest > 0 {
+        Text(L("dashboard.weak.more", rest)).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
+      }
+      Button { app.practice(listId: item.list.id, review: .weak) } label: {
+        Label(L("dashboard.weak.practice", item.words.count), systemImage: "repeat")
+      }
+      .buttonStyle(.typle(.outline, size: .lg))
+      .accessibilityLabel(L("dashboard.weak.practiceList", item.list.name, item.words.count))
+    }
+    .padding(.horizontal, 20)
+    .padding(.vertical, 16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .outlined()
+  }
+
+  private func weakWord(_ weak: WeakWord) -> some View {
+    let word = weak.word
+    let meaning = word.annotation.isEmpty ? "" : wordMeaning(display: word.display, annotation: word.annotation)
+    return HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(word.display == word.input ? word.input : "\(word.display) \(word.input)")
+          .font(.system(size: 15, design: .monospaced)).lineLimit(1).truncationMode(.tail)
+        if !meaning.isEmpty {
+          Text(meaning).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground).lineLimit(1)
+        }
+      }
+      Spacer(minLength: 0)
+      Text(L("dashboard.weak.runs", weak.runs)).font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(Palette.destructive)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .outlined(radius: Radius.lg)
+    .accessibilityElement(children: .combine)
   }
 
   private func weekDelta(_ current: Int, _ previous: Int, format: (Int) -> String) -> Delta {

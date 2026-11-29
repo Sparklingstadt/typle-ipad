@@ -38,8 +38,8 @@ final class PracticeModeTests: XCTestCase {
     session.startedAt = 1000
     session.finishedAt = 2000
     session.attempts = 2
-    XCTAssertEqual(try makeRecord(session, wordCount: 2, id: "x", device: nil, mode: .writing).mode, "writing")
-    XCTAssertNil(try makeRecord(session, wordCount: 2, id: "x", device: nil).mode)
+    XCTAssertEqual(try makeRecord(session, words: [Word(display: "a", input: "a"), Word(display: "b", input: "b")], id: "x", device: nil, mode: .writing).mode, "writing")
+    XCTAssertNil(try makeRecord(session, words: [Word(display: "a", input: "a"), Word(display: "b", input: "b")], id: "x", device: nil).mode)
   }
 
   func testCurrentRecordCountIsNormalOnly() {

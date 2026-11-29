@@ -1,12 +1,16 @@
 import SwiftUI
 import TypleCore
 
-/// The top of the practice card: the list to switch, the device, the live stats switch and starting again.
+/// The top of the practice card: the list to switch, the device, 思い出して打つ, the live stats switch and starting
+/// again.
 struct PracticeHeader: View {
   @Environment(AppModel.self) private var app
   var list: WordList
   var model: PracticeModel
+  /// Whether 思い出して打つ is chosen (it applies from the next run).
+  var recall: Bool
   var onOpenPicker: () -> Void
+  var onSwitchRecall: () -> Void
   var onRestart: () -> Void
 
   var body: some View {
@@ -26,6 +30,20 @@ struct PracticeHeader: View {
       .accessibilityLabel(L("practice.header.switchList", list.name))
       Spacer(minLength: 8)
       DeviceMenu(current: model.running ? model.practiceDevice : app.chosenPracticeDevice, locked: model.running)
+      // Handwriting never combines with recall, so the switch is hidden while writing. It starts the list again, so it
+      // cannot be used during a run.
+      if model.mode != .writing {
+        Button(action: onSwitchRecall) {
+          Image(systemName: "brain").font(.system(size: 16))
+        }
+        .buttonStyle(.typle(.ghost, size: .iconLg))
+        .background(recall ? Palette.accent : .clear, in: RoundedRectangle(cornerRadius: Radius.md))
+        .disabled(model.running)
+        .help(L("practice.recall.toggle"))
+        .accessibilityLabel(L("practice.recall.toggle"))
+        .accessibilityValue(recall ? L("common.on") : L("common.off"))
+        .accessibilityAddTraits(recall ? .isSelected : [])
+      }
       Button {
         app.setLiveStatsVisible(!app.liveStatsVisible)
         if !model.finished { model.focusRequest += 1 }

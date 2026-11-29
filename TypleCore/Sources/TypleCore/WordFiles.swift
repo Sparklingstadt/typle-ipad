@@ -21,6 +21,11 @@ public enum WordFileFormat: String, CaseIterable, Sendable {
 /// 80 UTF-16 units, as JavaScript's `slice`, without splitting a character (where JavaScript would leave half of one);
 /// an empty name becomes `word-list`; and a Windows device name such as `CON` gets a `_` in front.
 public func wordFilename(_ name: String, format: WordFileFormat) -> String {
+  wordFilename(name, extension: format.rawValue)
+}
+
+/// The same name with another extension, such as `typle-pack.json` for a pack file (downloadPackFile).
+public func wordFilename(_ name: String, extension ext: String) -> String {
   let unsafe: Set<Unicode.Scalar> = ["<", ">", ":", "\"", "/", "\\", "|", "?", "*"]
   let isDotOrSpace = { (scalar: Unicode.Scalar) in scalar == "." || scalar == " " }
   var scalars = name.unicodeScalars.map { $0.value < 32 || unsafe.contains($0) ? "_" : $0 }
@@ -35,7 +40,7 @@ public func wordFilename(_ name: String, format: WordFileFormat) -> String {
   safe.append(contentsOf: scalars)
   let base = safe.isEmpty ? "word-list" : String(safe)
   let reserved = base.range(of: "^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\.|$)", options: [.regularExpression, .caseInsensitive]) != nil
-  return (reserved ? "_" : "") + base + "." + format.rawValue
+  return (reserved ? "_" : "") + base + "." + ext
 }
 
 /// Reads a UTF-8 word file, refusing other encodings and files over the size limit.

@@ -12,6 +12,7 @@
 "settings.language.note" = "選んだ言語はこの Mac に保存されます。";
 "errors.localReadFailed" = "この Mac の保存データを読み込めません。元のデータは変更していません。";
 "errors.localWriteFailed" = "この Mac に保存できません。空き容量を確認して再試行してください。";
+"input.note" = "この設定はこの Mac に保存されます。";
 "mac.menu.settings" = "設定…";
 "mac.menu.go" = "移動";
 "practice.writing.systemHint" = "トラックパッドの手書き入力などで入力してください。合っていれば次の単語に進みます。";

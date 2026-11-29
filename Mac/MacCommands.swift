@@ -3,8 +3,8 @@ import SwiftUI
 import TypleCore
 import UniformTypeIdentifiers
 
-/// The Mac's menu bar: 「リストを作成」 in place of a new window (the app has one window, as the web app has one
-/// tab), 一般 as the app's settings, and a menu that goes to each page of the sidebar.
+/// The Mac's menu bar: 「単語リストを作成」 and 「パックを作成」 in place of a new window (the app has one window, as the
+/// web app has one tab), 一般 as the app's settings, and a menu that goes to each page of the sidebar (in its order, but パックを作成 and 一般, which have their own) and 公式パック.
 struct TypleCommands: Commands {
   var app: AppModel
 
@@ -12,8 +12,10 @@ struct TypleCommands: Commands {
     // Reading the language rebuilds the menus in it when 一般 changes it.
     let _ = app.language
     CommandGroup(replacing: .newItem) {
-      Button(L("nav.links.create")) { app.navigate(.createList) }
+      Button(L("wordLists.manager.createList")) { app.navigate(.createList) }
         .keyboardShortcut("n")
+      Button(L("nav.links.create")) { app.navigate(.createPack) }
+        .keyboardShortcut("n", modifiers: [.command, .shift])
     }
     CommandGroup(replacing: .appSettings) {
       Button(L("mac.menu.settings")) { app.navigate(.general) }
@@ -25,7 +27,11 @@ struct TypleCommands: Commands {
       Button(L("nav.links.records")) { app.navigate(.records) }.keyboardShortcut("3")
       Button(L("nav.links.rankings")) { app.navigate(.rankings) }.keyboardShortcut("4")
       Button(L("nav.links.edit")) { app.navigate(.lists) }.keyboardShortcut("5")
-      Button(L("nav.links.devices")) { app.navigate(.devices) }.keyboardShortcut("6")
+      Button(L("wordLists.page.catalog")) { app.navigate(.catalog) }.keyboardShortcut("5", modifiers: [.command, .shift])
+      Button(L("nav.links.words")) { app.navigate(.words(listId: nil)) }.keyboardShortcut("6")
+      Button(L("nav.links.input")) { app.navigate(.input) }.keyboardShortcut("7")
+      Button(L("nav.links.interests")) { app.navigate(.interests) }.keyboardShortcut("8")
+      Button(L("nav.links.devices")) { app.navigate(.devices) }.keyboardShortcut("9")
     }
     CommandGroup(replacing: .help) {
       Button(L("nav.links.guide")) { open("https://typle-r-six.vercel.app/guide") }
@@ -45,6 +51,23 @@ extension CsvExport {
     let panel = NSSavePanel()
     panel.nameFieldStringValue = fileName
     panel.allowedContentTypes = [.commaSeparatedText]
+    panel.canCreateDirectories = true
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      try data.write(to: url, options: .atomic)
+    } catch {
+      NSAlert(error: error).runModal()
+    }
+  }
+}
+
+extension PackExport {
+  /// Saves the pack file where the reader chooses, as the web app's download does.
+  @MainActor
+  func save() {
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = fileName
+    panel.allowedContentTypes = [.json]
     panel.canCreateDirectories = true
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do {

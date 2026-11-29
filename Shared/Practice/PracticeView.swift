@@ -12,6 +12,8 @@ struct PracticeView: View {
   @Environment(\.scenePhase) private var scenePhase
   @State private var pickerOpen = false
   @State private var pendingSwitch: String?
+  /// The review asked for with `pendingSwitch` (the weak words, from the home screen).
+  @State private var pendingReview: ReviewKind?
   @State private var showAll = false
   @State private var inputFocused = false
   @State private var focusedOnce = false
@@ -49,7 +51,7 @@ struct PracticeView: View {
     }
     .alert(L("practice.switch.title"), isPresented: Binding(get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } })) {
       Button(L("practice.switch.continue"), role: .cancel) { model.focusRequest += 1 }
-      Button(L("practice.switch.confirm"), role: .destructive) { if let id = pendingSwitch { switchTo(id) } }
+      Button(L("practice.switch.confirm"), role: .destructive) { if let id = pendingSwitch { switchTo(id, review: pendingReview) } }
     } message: {
       if let current = model.list(in: app.lists) {
         Text(L("practice.switch.description", current.name, model.session.index, current.words.count,
@@ -115,7 +117,11 @@ struct PracticeView: View {
   private var empty: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(L("practice.empty")).font(.system(size: 16))
-      Button { app.navigate(.createList) } label: { Label(L("nav.links.create"), systemImage: "plus") }.buttonStyle(.typle())
+      // The web app links 公式パックをフォローする and 新しいパックを作り in its sentence; here they are the buttons under it.
+      HStack(spacing: 8) {
+        Button { app.navigate(.catalog) } label: { Label(L("wordLists.empty.catalogLink"), systemImage: "books.vertical") }.buttonStyle(.typle())
+        Button { app.navigate(.createPack) } label: { Label(L("nav.links.create"), systemImage: "plus") }.buttonStyle(.typle(.outline))
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(32)
@@ -127,27 +133,54 @@ struct PracticeView: View {
       model.focusRequest += 1
       return
     }
+    let review = app.practiceReviewRequest
     app.practiceRequest = nil
-    if model.running && id != model.listId { pendingSwitch = id } else { switchTo(id) }
+    app.practiceReviewRequest = nil
+    if model.running && (id != model.listId || review != nil) {
+      pendingReview = review
+      pendingSwitch = id
+    } else {
+      switchTo(id, review: review)
+    }
   }
 
   private func requestSwitch(_ id: String) {
     if !model.running { switchTo(id) }
-    else if id != model.list(in: app.lists)?.id { pendingSwitch = id }
+    else if id != model.list(in: app.lists)?.id {
+      pendingReview = nil
+      pendingSwitch = id
+    }
   }
 
-  private func switchTo(_ id: String) {
+  /// Opens a list; `review: .weak` practises only its weak words (or the whole list when it has none), unrecorded.
+  private func switchTo(_ id: String, review: ReviewKind? = nil) {
     pendingSwitch = nil
+    pendingReview = nil
     showAll = false
     let list = app.lists.first { $0.id == id }
-    model.restart(listId: id, mode: choice.mode(for: list), language: list?.writing?.language)
+    let words = review == .weak ? list.map { weakWords($0).map(\.word) } ?? [] : []
+    model.restart(listId: id, mode: choice.mode(for: list), language: list?.writing?.language, review: (.weak, words))
   }
 
   /// Starts again on the same list, in the mode it has now: a mark taken off or put on during the last run counts from
-  /// the next one.
+  /// the next one. The whole list is practised again after a review.
   private func restartRun() {
     let list = model.list(in: app.lists)
     model.restart(mode: choice.mode(for: list), language: list?.writing?.language)
+  }
+
+  /// Practises again only the words missed in the run just finished, the same way (typing, recall or writing). Not
+  /// recorded.
+  private func reviewMissed(_ words: [Word]) {
+    let list = model.list(in: app.lists)
+    model.restart(mode: choice.mode(for: list), language: list?.writing?.language, review: (.missed, words))
+  }
+
+  /// 思い出して打つ starts the list again; it cannot be switched during a run.
+  private func switchRecall() {
+    guard !model.running else { return }
+    choice.recall.toggle()
+    restartRun()
   }
 
   /// Starts a run in the mode the list and the choice give, unless one is under way (it keeps its mode to the end).
@@ -177,13 +210,26 @@ struct PracticeView: View {
 
   private func card(_ list: WordList) -> some View {
     VStack(spacing: 0) {
-      PracticeHeader(list: list, model: model, onOpenPicker: { pickerOpen = true }, onRestart: restartRun)
+      PracticeHeader(list: list, model: model, recall: choice.recall, onOpenPicker: { pickerOpen = true }, onSwitchRecall: switchRecall, onRestart: restartRun)
       Hairline()
       PracticeModeBar(list: list, choice: choice, onRequestWriting: requestWriting)
+      if let review = model.review {
+        Text(L(review == .weak ? "practice.result.reviewingWeak" : "practice.result.reviewing", list.words.count))
+          .font(.system(size: 13))
+          .foregroundStyle(Palette.mutedForeground)
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity)
+          .padding(.horizontal, 24)
+          .padding(.vertical, 8)
+          .background(Palette.muted.opacity(0.5))
+          .hairline(.bottom)
+          .padding(.top, list.writing == nil ? 0 : 12)
+      }
       PracticeProgressBar(index: model.session.index, total: list.words.count, finished: model.finished)
       if model.finished {
         PracticeResultView(list: list, session: model.session, device: model.practiceDevice, mode: model.mode, record: model.record, saveState: model.saveState,
-                           onRestart: { restartRun() }, onRetry: { model.retrySave(app: app) }, onChooseList: { pickerOpen = true })
+                           review: model.review,
+                           onRestart: { restartRun() }, onReview: reviewMissed, onRetry: { model.retrySave(app: app) }, onChooseList: { pickerOpen = true })
       } else if model.mode == .writing {
         writing(list)
       } else {
@@ -201,8 +247,11 @@ struct PracticeView: View {
     if app.liveStatsVisible {
       LiveStatsView(session: model.session).padding(.horizontal, 24).padding(.bottom, 20)
     }
-    Hairline()
-    upcoming(list)
+    // The coming words would give away the answers in recall mode.
+    if model.mode != .recall {
+      Hairline()
+      upcoming(list)
+    }
   }
 
   @ViewBuilder
@@ -223,6 +272,7 @@ struct PracticeView: View {
   // MARK: Beside the card
 
   private func aside(_ list: WordList) -> some View {
-    PracticeAside(list: list, model: model, choice: choice, onSelect: requestSwitch, onShowAllLists: { pickerOpen = true })
+    // The best records are of the whole list, also during a review of some of its words.
+    PracticeAside(list: app.lists.first { $0.id == list.id } ?? list, model: model, choice: choice, onSelect: requestSwitch, onShowAllLists: { pickerOpen = true })
   }
 }

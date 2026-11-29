@@ -63,6 +63,28 @@ test('the apps judge handwriting with the same cases as the web app', { skip: !t
     fs.readFileSync(path.join(typleR, 'tests/fixtures/writing/match.json'), 'utf8'), 'copy tests/fixtures/writing/match.json of typle-r again')
 })
 
+test('the apps keep and check records with the same cases as the web app', { skip: !typleR && 'TYPLE_R is not set' }, () => {
+  const dir = 'TypleCore/Tests/TypleCoreTests/Fixtures/records'
+  for (const name of fs.readdirSync(path.join(root, dir))) {
+    assert.equal(fs.readFileSync(path.join(root, dir, name), 'utf8'),
+      fs.readFileSync(path.join(typleR, 'tests/fixtures/records', name), 'utf8'), `copy tests/fixtures/records/${name} of typle-r again`)
+  }
+})
+
+test('the apps keep packs, follow official packs and read pack files with the same cases as the web app', { skip: !typleR && 'TYPLE_R is not set' }, () => {
+  for (const name of ['packs', 'follow', 'pack-file']) {
+    const dir = `TypleCore/Tests/TypleCoreTests/Fixtures/${name}`
+    const mine = fs.readdirSync(path.join(root, dir)).sort()
+    assert.deepEqual(mine, fs.readdirSync(path.join(typleR, 'tests/fixtures', name)).filter(file => file.endsWith('.json')).sort(), `copy tests/fixtures/${name} of typle-r again`)
+    for (const file of mine) {
+      assert.equal(fs.readFileSync(path.join(root, dir, file), 'utf8'),
+        fs.readFileSync(path.join(typleR, 'tests/fixtures', name, file), 'utf8'), `copy tests/fixtures/${name}/${file} of typle-r again`)
+    }
+  }
+  assert.equal(fs.readFileSync(path.join(root, 'TypleCore/Tests/TypleCoreTests/Fixtures/default-interests.json'), 'utf8'),
+    fs.readFileSync(path.join(typleR, 'tests/fixtures/default-interests.json'), 'utf8'), 'copy tests/fixtures/default-interests.json of typle-r again')
+})
+
 test('the apps have Japanese and English text for every key they use, with the same placeholders', () => {
   const files = ['Shared', 'iPad', 'Mac', 'TypleCore/Sources'].flatMap(dir => swiftFiles(path.join(root, dir)))
   const sources = files.map(file => fs.readFileSync(file, 'utf8')).join('\n')

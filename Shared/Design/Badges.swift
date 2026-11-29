@@ -107,3 +107,17 @@ struct SecondsText: View {
     }
   }
 }
+
+/// A key to press, as in the input page's tables and the simple input hint (the web's `<kbd>` in font-mono).
+struct KeyCap: View {
+  var text: String
+  var body: some View {
+    Text(text)
+      .font(.system(size: 12, design: .monospaced))
+      .foregroundStyle(Palette.foreground)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(Palette.muted, in: RoundedRectangle(cornerRadius: 4))
+      .outlined(radius: 4)
+  }
+}

@@ -56,9 +56,12 @@ public struct StoredRecord: Codable, Hashable, Sendable {
   /// How the run was practised, such as "recall" (typle-r). Kept as saved so a save here does not erase it; nil for a
   /// normal run, and then left out of the stored record.
   public var mode: String?
+  /// The words that went wrong in the run, most mistakes first (typle-r v2.42.0). Kept as saved so a save here does not
+  /// erase it; nil when none did, and then left out of the stored record.
+  public var missed: [MissedWord]?
 
   public init(id: String? = nil, time: Double, date: String, mistakes: Int? = nil, accuracy: Double? = nil,
-              device: PracticeDevice? = nil, wordCount: Int? = nil, mode: String? = nil) {
+              device: PracticeDevice? = nil, wordCount: Int? = nil, mode: String? = nil, missed: [MissedWord]? = nil) {
     self.id = id
     self.time = time
     self.date = date
@@ -67,6 +70,7 @@ public struct StoredRecord: Codable, Hashable, Sendable {
     self.device = device
     self.wordCount = wordCount
     self.mode = mode
+    self.missed = missed
   }
 
   /// `"mode": null` is refused, as the web app does: the key is either absent or holds a mode.
@@ -80,6 +84,72 @@ public struct StoredRecord: Codable, Hashable, Sendable {
     device = try container.decodeIfPresent(PracticeDevice.self, forKey: .device)
     wordCount = try container.decodeIfPresent(Int.self, forKey: .wordCount)
     mode = container.contains(.mode) ? try container.decode(String.self, forKey: .mode) : nil
+    // A null `missed` is no field, as the web app reads it.
+    missed = try container.decodeIfPresent([MissedWord].self, forKey: .missed)
+  }
+}
+
+/// A word that went wrong in a run, by the characters to type (`input`): the list may be edited or reordered later, so
+/// the word is matched by its text, not its place. `count` is its mistakes, at least 1 (a revealed or skipped word with
+/// no wrong key counts once).
+public struct MissedWord: Codable, Hashable, Sendable {
+  public var word: String
+  public var count: Int
+
+  public init(word: String, count: Int) {
+    self.word = word
+    self.count = count
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case word, count
+  }
+
+  /// Only `word` and `count`, as isMissedWords checks in the web app.
+  public init(from decoder: Decoder) throws {
+    try refuseOtherKeys(decoder, allowed: ["word", "count"])
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    word = try container.decode(String.self, forKey: .word)
+    count = try container.decode(Int.self, forKey: .count)
+  }
+}
+
+/// The last finished practice of a list's weak words alone: when it finished and the words that went wrong in it, nil
+/// when none did. It is kept on the list, not as a record, so it counts for no best, ranking or statistic; the weak words
+/// start again from it (`weakWords` in Dashboard.swift).
+public struct WeakReview: Codable, Hashable, Sendable {
+  public var date: String
+  public var missed: [MissedWord]?
+
+  public init(date: String, missed: [MissedWord]? = nil) {
+    self.date = date
+    self.missed = missed
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case date, missed
+  }
+
+  public init(from decoder: Decoder) throws {
+    try refuseOtherKeys(decoder, allowed: ["date", "missed"])
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    date = try container.decode(String.self, forKey: .date)
+    missed = container.contains(.missed) ? try container.decode([MissedWord].self, forKey: .missed) : nil
+  }
+}
+
+private struct AnyKey: CodingKey {
+  var stringValue: String
+  var intValue: Int? { nil }
+  init(stringValue: String) { self.stringValue = stringValue }
+  init?(intValue: Int) { nil }
+}
+
+/// Throws when the object being decoded has a key other than `allowed`.
+private func refuseOtherKeys(_ decoder: Decoder, allowed: Set<String>) throws {
+  let container = try decoder.container(keyedBy: AnyKey.self)
+  if let key = container.allKeys.first(where: { !allowed.contains($0.stringValue) }) {
+    throw DecodingError.dataCorruptedError(forKey: key, in: container, debugDescription: "Unknown key")
   }
 }
 
@@ -97,16 +167,18 @@ public struct WordList: Codable, Hashable, Identifiable, Sendable {
   public var words: [Word]
   public var records: [StoredRecord]
   public var createdAt: String
-  /// The word pack of an account's list (v0.91.0); nil for the lists of this device and of accounts saved before packs.
+  /// The word pack the list belongs to (Packs.swift); nil only for a list not yet saved, which then gets a pack of its own.
   public var packId: String?
   /// Set on the lists of a followed official pack: the official list it is kept equal to (src/lib/followedPacks.ts).
   public var origin: ListOrigin?
   /// Set when the author lets the list be practised by handwriting (Typle Handwriting); left out otherwise.
   public var writing: WritingMark?
+  /// The last finished practice of the list's weak words alone (see WeakReview); left out until there is one.
+  public var weakReview: WeakReview?
 
   public init(id: String, name: String, words: [Word], records: [StoredRecord] = [], createdAt: String,
               category: String? = nil, tags: [String]? = nil, group: String? = nil, levels: [String]? = nil,
-              packId: String? = nil, origin: ListOrigin? = nil, writing: WritingMark? = nil) {
+              packId: String? = nil, origin: ListOrigin? = nil, writing: WritingMark? = nil, weakReview: WeakReview? = nil) {
     self.id = id
     self.name = name
     self.category = category
@@ -119,6 +191,7 @@ public struct WordList: Codable, Hashable, Identifiable, Sendable {
     self.packId = packId
     self.origin = origin
     self.writing = writing
+    self.weakReview = weakReview
   }
 
   /// A `writing` key must hold a valid mark (null is refused, as isWritingMark does in the web app).
@@ -136,6 +209,8 @@ public struct WordList: Codable, Hashable, Identifiable, Sendable {
     packId = try container.decodeIfPresent(String.self, forKey: .packId)
     origin = try container.decodeIfPresent(ListOrigin.self, forKey: .origin)
     writing = container.contains(.writing) ? try container.decode(WritingMark.self, forKey: .writing) : nil
+    // A weak review of another shape is dropped, as the web app does: losing it only brings the list's weak words back.
+    weakReview = (try? container.decodeIfPresent(WeakReview.self, forKey: .weakReview)).flatMap { $0 }.flatMap { isWeakReview($0) ? $0 : nil }
   }
 
   /// A list of a followed official pack, which only the catalog changes (the web app refuses to edit it).
@@ -150,17 +225,28 @@ public struct ListOrigin: Codable, Hashable, Sendable {
   }
 }
 
+/// What a workspace holds: the library (packs and lists, in the saved shape), the devices and the interests.
 public struct WorkspaceDocument: Equatable, Sendable {
+  public var packs: [WordPack]
+  /// In the saved shape: each list has a packId and no group, category or tags (viewLists gives the screens' shape).
   public var lists: [WordList]
   public var devices: [PracticeDevice]
-  /// The account's word packs as saved (see Packs.swift), or nil when it has none: this device, and accounts whose
-  /// lists were saved before packs existed.
-  public var packs: [WordPack]?
+  /// The interests chosen (Interests.swift); every one until some are saved.
+  public var interests: [String]
 
-  public init(lists: [WordList], devices: [PracticeDevice], packs: [WordPack]? = nil) {
-    self.lists = lists
+  public init(library: Library, devices: [PracticeDevice] = [], interests: [String] = defaultInterests) {
+    packs = library.packs
+    lists = library.lists
     self.devices = devices
-    self.packs = packs
+    self.interests = interests
+  }
+
+  public var library: Library {
+    get { Library(packs: packs, lists: lists) }
+    set {
+      packs = newValue.packs
+      lists = newValue.lists
+    }
   }
 }
 

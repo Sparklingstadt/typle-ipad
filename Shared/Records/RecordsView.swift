@@ -82,6 +82,12 @@ struct RecordsView: View {
         }
       }
     }
+    // Opened from a list's 「練習記録を見る」, like /records?list=<id>.
+    .onAppear {
+      guard let id = app.recordsList else { return }
+      listFilter = id
+      app.recordsList = nil
+    }
     .confirmationDialog(L("records.delete.title"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                         titleVisibility: .visible, presenting: deleting) { row in
       Button(L("common.delete.confirm"), role: .destructive) { delete(row) }

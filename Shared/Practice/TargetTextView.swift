@@ -2,16 +2,21 @@ import SwiftUI
 import TypleCore
 
 /// The characters to type, coloured by what has been typed (src/components/Practice/TargetText.tsx): green when
-/// done, a caret under the next one, red from the first mistake, and grey for the rest.
+/// done, a caret under the next one, red from the first mistake, and grey for the rest. `concealed` (recall) draws the
+/// characters not yet typed as placeholders, so only the length of the answer shows.
 struct TargetTextView: View {
   var comparison: InputComparison
   var size: CGFloat
+  var concealed = false
 
   var body: some View {
+    let shown = concealed ? concealCharacters(comparison.characters, comparison.states) : comparison.characters
     // Each character is its own view so the caret and error backgrounds sit exactly as on the web.
     FlowLayout(spacing: 0, lineSpacing: size * 0.15) {
       ForEach(comparison.characters.indices, id: \.self) { index in
-        character(comparison.characters[index], comparison.states[index])
+        // Placeholders get a little room each, so the letters of the hidden answer can be counted.
+        character(shown[index], comparison.states[index])
+          .padding(.horizontal, shown[index] == comparison.characters[index] ? 0 : size * 0.08)
       }
       ForEach(comparison.extra.indices, id: \.self) { index in
         Text(comparison.extra[index])
@@ -22,7 +27,8 @@ struct TargetTextView: View {
     }
     .font(.system(size: size, weight: .medium))
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(comparison.characters.joined())
+    // A hidden answer is read as it is shown, so VoiceOver does not give it away.
+    .accessibilityLabel(shown.joined())
   }
 
   @ViewBuilder
