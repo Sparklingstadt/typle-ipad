@@ -1,6 +1,6 @@
 import Foundation
 
-// src/core/wordLists.ts, src/core/listOverview.ts and the limits of src/core/workspaceRequest.ts
+// src/lib/wordLists.ts, src/lib/listOverview.ts and the limits of src/lib/workspaceRequest.ts
 
 public let maxLists = 150
 public let maxListName = 200

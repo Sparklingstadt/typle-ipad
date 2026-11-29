@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import TypleCore
 
-// The same cases as tests/*.test.cjs for src/core, so both apps judge and rank runs alike.
+// The same cases as tests/*.test.cjs for src/lib, so both apps judge and rank runs alike.
 final class TypingTests: XCTestCase {
   func testMistakesRequireCorrectionAndFinishOnce() {
     let words = [Word(display: "ab", input: "ab"), Word(display: "c", input: "c")]

@@ -1,8 +1,8 @@
 import Foundation
 
-// src/core/writing.ts: Typle Handwriting, where each word's `display` is copied by hand and judged a word at a time.
+// src/lib/writing.ts: Typle Handwriting, where each word's `display` is copied by hand and judged a word at a time.
 
-/// The language a list marked for handwriting is recognized in (WRITING_LANGUAGES in src/core/wordLists.ts).
+/// The language a list marked for handwriting is recognized in (WRITING_LANGUAGES in src/lib/wordLists.ts).
 public enum WritingLanguage: String, Codable, CaseIterable, Sendable {
   case en, ja, zhHans = "zh-Hans", zhHant = "zh-Hant", ko, fr, de, es, ru, cs
 }

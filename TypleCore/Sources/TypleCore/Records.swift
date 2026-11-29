@@ -1,6 +1,6 @@
 import Foundation
 
-// src/core/records.ts
+// src/lib/records.ts
 
 /// How a run was practised: normal typing (no `mode`), recall (typed from memory) or writing (Typle Handwriting).
 public enum PracticeMode: String, CaseIterable, Sendable {

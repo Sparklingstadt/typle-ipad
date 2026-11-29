@@ -1,6 +1,6 @@
 import Foundation
 
-// src/core/wordDraft.ts
+// src/lib/wordDraft.ts
 
 /// What keeps a draft list from being saved (DraftProblem): its name, or a word's display or input, by the key the
 /// editor gives each row.

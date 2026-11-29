@@ -95,7 +95,7 @@ Web 版の `/welcome`（typle-r v2.61.0・v2.65.0）と同じく、何も保存�
 
 | 場所 | 内容 |
 |---|---|
-| `TypleCore/` | Foundation だけに依存する Swift Package。typle-r の `src/core` の入力判定・記録・ベスト・ランキング・単語リスト・端末・CSV と、公式パックのカタログ（`src/lib/packs` から作る `catalog.json`）、ローマ字入力、ツアーの規則。`swift test` で確認します |
+| `TypleCore/` | Foundation だけに依存する Swift Package。typle-r の `src/lib`（v2.50.0 より前は `src/core`）の入力判定・記録・ベスト・ランキング・単語リスト・端末・CSV と、公式パックのカタログ（`src/lib/packs` から作る `catalog.json`）、ローマ字入力、ツアーの規則。`swift test` で確認します |
 | `Shared/` | 両方のアプリの SwiftUI のコード。`Shell/`（上部バー・サイドバー・ドロワーの画面の枠）、`Design/`（色と角丸の `Theme.swift`、ボタン・入力欄・バッジなどの部品）、`Storage/`（端末内の保存）、`Welcome/`（ツアー）、`Practice/`、`Lists/`、`Records/`、`Devices/`、`Resources/`（文言）。Mac で違うところは `#if os(macOS)` と `Support/Platform.swift`（保存データの名前など）、`Design/PlatformStyles.swift`（入力欄・メニュー・シートの見た目） |
 | `iPad/` | iPad 版だけのもの：練習欄（UIKit）とアイコン |
 | `Mac/` | Mac 版だけのもの：練習欄（AppKit）、メニューバー・CSV の保存・スクリーンショット（`MacCommands.swift`）、アイコン、entitlements、`Shared/` の文言のうち「iPad」「タップ」を含むものの Mac 版（`Resources/*/Mac.strings`） |

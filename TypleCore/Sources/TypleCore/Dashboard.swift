@@ -1,6 +1,6 @@
 import Foundation
 
-// src/core/dashboard.ts. Records store UTC timestamps; every day and week boundary here follows the viewer's local
+// src/lib/dashboard.ts. Records store UTC timestamps; every day and week boundary here follows the viewer's local
 // calendar, which tests pin by passing their own.
 
 public let staleDays = 3

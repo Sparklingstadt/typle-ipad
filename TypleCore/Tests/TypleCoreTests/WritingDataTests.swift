@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import TypleCore
 
-// The list mark `writing` and the record `mode` as src/core/wordLists.ts and src/core/records.ts read and keep them.
+// The list mark `writing` and the record `mode` as src/lib/wordLists.ts and src/lib/records.ts read and keep them.
 final class WritingDataTests: XCTestCase {
   private func file(list: String = #""writing":{"language":"zh-Hans"}"#, record: String = #""mode":"writing""#) -> Data {
     Data(#"{"version":1,"accountId":"g","revision":1,"devices":[],"lists":[{"id":"l","name":"L",\#(list),"words":[{"display":"爱护","input":"aihu","annotation":""}],"records":[{"id":"r","time":1,"date":"2026-11-02T00:00:00.000Z","accuracy":100,"mistakes":0,"wordCount":1,\#(record)}],"createdAt":"2026-11-02T00:00:00.000Z"}]}"#.utf8)

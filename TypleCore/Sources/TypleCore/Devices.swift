@@ -1,6 +1,6 @@
 import Foundation
 
-// src/core/devices.ts
+// src/lib/devices.ts
 
 public let maxDevices = 100
 public let maxDeviceName = 100

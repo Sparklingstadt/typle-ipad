@@ -1,6 +1,6 @@
 import Foundation
 
-/// One run through a list (src/core/typing.ts). Times are milliseconds since 1970.
+/// One run through a list (src/lib/typing.ts). Times are milliseconds since 1970.
 public struct TypingSession: Equatable, Sendable {
   public var index = 0
   public var input = ""

@@ -6,7 +6,7 @@ enum SaveState {
   case idle, saving, saved, failed
 }
 
-/// One practice run (src/lib/usePractice.ts): the session, the device it started on and saving its record.
+/// One practice run (src/hooks/usePractice.ts): the session, the device it started on and saving its record.
 @MainActor
 @Observable
 final class PracticeModel {

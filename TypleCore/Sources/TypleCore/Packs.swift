@@ -1,7 +1,6 @@
 import Foundation
 
-// Word packs (src/core/wordPacks.ts) and the official packs an account follows (src/core/followedPacks.ts and
-// server/internal/workspace/follow.go in typle-r). The app shows an account's lists, not its packs: it keeps the packs
+// Word packs (src/lib/wordPacks.ts) and the official packs an account follows (src/lib/followedPacks.ts in typle-r). The app shows an account's lists, not its packs: it keeps the packs
 // as they were read, so that a save does not change them, puts back the words of the followed packs' lists from the
 // catalog, and saves those lists without their words, as the web app does since typle-r v2.1.0.
 
@@ -55,7 +54,7 @@ public struct WordPack: Codable, Hashable, Sendable {
 
   public var id: String { fields["id"]?.string ?? "" }
   public var name: String { fields["name"]?.string ?? "" }
-  /// The official pack this one follows, when it is a followed pack (isFollowed in src/core/followedPacks.ts).
+  /// The official pack this one follows, when it is a followed pack (isFollowed in src/lib/followedPacks.ts).
   public var followedCatalogId: String? {
     guard let origin = fields["origin"]?.object, origin["followed"] == .bool(true) else { return nil }
     return origin["catalogId"]?.string
@@ -150,7 +149,7 @@ public func followOfficial(packs: [WordPack], lists: [WordList], official: [Offi
     guard let catalogId = pack.followedCatalogId, let entry = entries[catalogId] else { continue }
     let mine = lists.filter { $0.packId == pack.id }
     synced[pack.id] = entry.lists.map { item in
-      // The id comes from the official list's, so that the app and Go make the same list.
+      // The id comes from the official list's, so that the app and the web app make the same list.
       var list = mine.first { $0.origin?.listId == item.id } ??
         WordList(id: "\(pack.id):\(item.id)", name: item.name, words: [], createdAt: item.createdAt, packId: pack.id,
                  origin: ListOrigin(listId: item.id))
@@ -192,7 +191,7 @@ public func startingLibrary(now: Date = Date(), newId: () -> String = randomId) 
   return (packs, lists)
 }
 
-/// The packs and lists a save sends with each other, in the shape validateLibrary (src/core/wordPacks.ts) takes: every
+/// The packs and lists a save sends with each other, in the shape validateLibrary (src/lib/wordPacks.ts) takes: every
 /// list in one of the packs and every pack with a list. A list the app made, or copied, gets a pack of its own named
 /// after it, as the web app makes one; the labels a list still has move to that pack, which repairLibrary does too.
 /// The lists of followed packs go without their words, which the catalog has.
@@ -221,7 +220,7 @@ public func libraryToSave(packs: [WordPack], lists: [WordList]) -> (packs: [Word
   return (packs.filter { used.contains($0.id) }, saved)
 }
 
-/// unique (src/core/workspaceDocument.ts): wanted, or the first of wanted（2）, wanted（3）… whose lowercase is not taken.
+/// unique (src/lib/workspaceDocument.ts): wanted, or the first of wanted（2）, wanted（3）… whose lowercase is not taken.
 func unique(_ taken: inout Set<String>, _ wanted: String, limit: Int) -> String {
   var value = wanted
   var count = 2
@@ -233,7 +232,7 @@ func unique(_ taken: inout Set<String>, _ wanted: String, limit: Int) -> String 
   return value
 }
 
-/// fit (src/core/workspaceDocument.ts): name and then suffix, the name cut so that the whole stays within limit UTF-16
+/// fit (src/lib/workspaceDocument.ts): name and then suffix, the name cut so that the whole stays within limit UTF-16
 /// code units, without the spaces the cut leaves at its end. A character of two code units is not split.
 func fit(_ name: String, _ suffix: String, limit: Int) -> String {
   var units = Array(name.utf16)
