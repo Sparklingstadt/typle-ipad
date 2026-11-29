@@ -16,6 +16,17 @@ enum DemoData {
     return LocalWorkspaceStore(directory: directory)
   }
 
+  /// `-TypleFresh YES`: a device that has saved nothing, in an empty temporary folder, with the tour not yet closed, as
+  /// on a first launch (the UI tests of the tour).
+  @MainActor
+  static func freshStore(defaults: UserDefaults) -> LocalWorkspaceStore? {
+    guard defaults.bool(forKey: "TypleFresh") else { return nil }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("typle-fresh", isDirectory: true)
+    try? FileManager.default.removeItem(at: directory)
+    defaults.removeObject(forKey: "typle-r:welcome-dismissed")
+    return LocalWorkspaceStore(directory: directory)
+  }
+
   static func document(now: Date = Date()) -> WorkspaceDocument {
     var lists = initialLists()
     let device = PracticeDevice(id: "demo-device", name: Platform.demoDeviceName, layout: "JIS")

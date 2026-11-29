@@ -10,8 +10,13 @@ public struct TypingSession: Equatable, Sendable {
   public var mistakes = 0
   /// When the practice was paused mid-run; the clock stands still until it is resumed. Typing does not use it yet.
   public var pausedAt: Double?
-  /// The last check did not match (handwriting); cleared when the word is judged again or another starts.
+  /// The last check did not match (handwriting), or the last key did not type the kana (romaji); cleared when the word
+  /// is judged again, a right key is typed or another word starts.
   public var missed = false
+  /// Romaji keys accepted for the current kana that do not make a whole kana yet; only complete kana enter input.
+  public var pendingKana = ""
+  /// Every romaji key accepted for the current word, for the romaji guide. Cleared when the next word starts.
+  public var romajiTyped = ""
 
   public init() {}
 }
@@ -95,6 +100,7 @@ public func matchesCharacter(_ typed: String, _ target: String, options: TypingO
 /// character is a mistake when it differs from the character at its position.
 public func typeInput(_ session: TypingSession, words: [Word], value: String, now: Double) -> TypingSession {
   guard session.finishedAt == nil, session.index < words.count else { return session }
+  if isRomajiTarget(words[session.index].input) { return typeRomaji(session, words: words, value: value, now: now) }
   let target = words[session.index].input.codePoints
   let previous = session.input.codePoints
   let next = value.codePoints
@@ -117,6 +123,74 @@ public func typeInput(_ session: TypingSession, words: [Word], value: String, no
   }
   updated.index += 1
   updated.input = ""
+  updated.pendingKana = ""
+  updated.romajiTyped = ""
+  return updated
+}
+
+/// typeInput for a word of kana (typle-r v2.64.0): kana are typed in romaji, or committed as kana through an input
+/// method and matched like any character. As in the web app, only complete kana enter `input`; the keys of a kana not
+/// yet complete wait in `pendingKana`, and a key that types nothing is a mistake that is not entered, so the keys
+/// accepted so far stay. Keys typed after the last kana of a word go on to the next word.
+func typeRomaji(_ session: TypingSession, words: [Word], value: String, now: Double) -> TypingSession {
+  let previous = session.input.codePoints
+  let next = value.codePoints
+  var common = 0
+  while common < previous.count && common < next.count && previous[common] == next[common] { common += 1 }
+  var updated = session
+  if common < previous.count {
+    // A deletion: the kana go back to what is left, and the keys of an unfinished kana are dropped.
+    updated.input = String(String.UnicodeScalarView(previous[..<common]))
+    updated.pendingKana = ""
+    updated.missed = false
+  }
+  let inserted = next[common...].map { String($0) }
+  guard !inserted.isEmpty else { return updated }
+  updated.startedAt = updated.startedAt ?? now
+  let chars = scalarStrings(words[updated.index].input)
+  let target = words[updated.index].input
+  for (offset, char) in inserted.enumerated() {
+    let position = updated.input.unicodeScalars.count
+    // Once something wrong is in the field (an earlier entry through an input method), keys are compared as typed.
+    guard target.unicodeScalars.starts(with: updated.input.unicodeScalars), position < chars.count else {
+      updated.input += char
+      updated.attempts += 1
+      updated.mistakes += 1
+      continue
+    }
+    updated.attempts += 1
+    if char == chars[position] {
+      updated.input += char
+      updated.pendingKana = ""
+      updated.missed = false
+    } else if let step = feedKana(chars, position, pending: updated.pendingKana, key: char) {
+      updated.input += step.committed
+      updated.pendingKana = step.pending
+      if step.ok {
+        updated.romajiTyped += char.lowercased()
+        updated.missed = false
+      } else {
+        updated.mistakes += 1
+        updated.missed = true
+      }
+    } else {
+      // A character typed as it is (a Latin letter, a kanji) that does not match.
+      updated.mistakes += 1
+      updated.missed = true
+    }
+    guard updated.input == target else { continue }
+    if updated.index == words.count - 1 {
+      updated.finishedAt = now
+      return updated
+    }
+    updated.index += 1
+    updated.input = ""
+    updated.pendingKana = ""
+    updated.romajiTyped = ""
+    updated.missed = false
+    let rest = inserted[(offset + 1)...].joined()
+    return rest.isEmpty ? updated : typeInput(updated, words: words, value: rest, now: now)
+  }
   return updated
 }
 

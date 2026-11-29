@@ -10,6 +10,7 @@ let package = Package(
   targets: [
     .target(name: "TypleCore", resources: [
       .copy("Resources/catalog.json"),
+      .copy("Resources/romaji.json"),
     ]),
     .testTarget(name: "TypleCoreTests", dependencies: ["TypleCore"], resources: [
       // Copies of typle-r's tests/fixtures, which tests/strings.test.cjs compares with typle-r (TYPLE_R).

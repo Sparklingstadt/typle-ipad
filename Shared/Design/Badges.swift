@@ -45,11 +45,10 @@ struct CountBadge: View {
 
 /// Where the data is saved, as in the top bar and beside page headings (StorageBadge, PageStorageBadge).
 struct StorageBadge: View {
-  @Environment(AppModel.self) private var app
   var body: some View {
     Pill {
-      Image(systemName: app.storage == .account ? "cloud" : "internaldrive").font(.system(size: 11)).foregroundStyle(Palette.mutedForeground)
-      Text(app.storage == .account ? L("storage.account") : L("storage.local")).foregroundStyle(Palette.foreground.opacity(0.7))
+      Image(systemName: "internaldrive").font(.system(size: 11)).foregroundStyle(Palette.mutedForeground)
+      Text(L("storage.local")).foregroundStyle(Palette.foreground.opacity(0.7))
     }
     .accessibilityElement(children: .combine)
   }

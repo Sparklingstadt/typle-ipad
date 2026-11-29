@@ -10,15 +10,8 @@
 "storage.local" = "この Mac に保存";
 "practice.word.resume" = "クリックまたは任意のキーで再開";
 "settings.language.note" = "選んだ言語はこの Mac に保存されます。";
-"settings.storage.local" = "この Mac";
-"settings.storage.localDetail" = "この Mac だけに保存します";
-"settings.storageHint" = "この Mac とアカウントのデータは別々です。切り替えてもコピーはしません。";
-"settings.accountHint" = "Web 版の Typle に GitHub でログインし、同じ単語リスト・記録・端末を読み書きします。ログインの情報はこの Mac のキーチェーンにだけ保存します。";
-"settings.useLocal" = "この Mac に切り替える";
-"settings.signOut" = "ログアウトして この Mac に戻る";
 "errors.localReadFailed" = "この Mac の保存データを読み込めません。元のデータは変更していません。";
 "errors.localWriteFailed" = "この Mac に保存できません。空き容量を確認して再試行してください。";
-"errors.accountKeychainFailed" = "ログインの情報をこの Mac に保存できませんでした。";
 "mac.menu.settings" = "設定…";
 "mac.menu.go" = "移動";
 "practice.writing.systemHint" = "トラックパッドの手書き入力などで入力してください。合っていれば次の単語に進みます。";

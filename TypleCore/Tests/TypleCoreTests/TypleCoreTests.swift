@@ -215,8 +215,8 @@ final class WordListTests: XCTestCase {
     let copy = try duplicateList(saved, id: "x", copyId: "z", suffix: { _ in "（コピー）" }).copy
     XCTAssertEqual(copy.tags, ["Go"])
     XCTAssertTrue(matchesQuery(saved[0], "語学"))
-    // Every initial list has the labels of its official pack (since typle-r v0.101.1).
-    XCTAssertEqual(initialLists().filter { $0.category != nil && !($0.tags ?? []).isEmpty }.count, 89)
+    // Every official list has the labels of its official pack (since typle-r v0.101.1).
+    XCTAssertEqual(officialLists().filter { $0.category != nil && !($0.tags ?? []).isEmpty }.count, 320)
     XCTAssertThrowsError(try validateLists([WordList(id: "a", name: "A", words: words, createdAt: "x", tags: [String(repeating: "t", count: 51)])]))
   }
 
@@ -229,9 +229,9 @@ final class WordListTests: XCTestCase {
     let body = String(decoding: try encodeAccountWorkspace(decoded), as: UTF8.self)
     XCTAssertTrue(body.contains(#""levels":["基本","初級"]"#), body)
     XCTAssertNil(try duplicateList(decoded.document.lists, id: "x", copyId: "z", suffix: { _ in "（コピー）" }).copy.group)
-    // The initial lists come from the official packs, which hold the groups; the levels stay on the lists.
-    XCTAssertEqual(initialLists().filter { $0.group != nil }.count, 0)
-    XCTAssertEqual(initialLists().filter { $0.levels != nil }.count, 71)
+    // The official lists come from the official packs, which hold the groups; the levels stay on the lists.
+    XCTAssertEqual(officialLists().filter { $0.group != nil }.count, 0)
+    XCTAssertEqual(officialLists().filter { $0.levels != nil }.count, 302)
   }
 
   func testWorkspaceFileRoundTrip() throws {
@@ -267,12 +267,13 @@ final class WordListTests: XCTestCase {
     // An account that has saved nothing follows every official pack, which its first save keeps, without their words.
     let empty = try decodeAccountWorkspace(Data(#"{"lists":[],"devices":[],"revision":0,"accountId":"github:1"}"#.utf8))
     XCTAssertEqual(empty.document.packs?.count, officialPacks().count)
-    XCTAssertEqual(empty.document.lists.map(\.origin?.listId), initialLists().map(\.id))
-    XCTAssertEqual(empty.document.lists.map(\.words), initialLists().map(\.words))
+    XCTAssertEqual(empty.document.lists.map(\.origin?.listId), officialLists().map(\.id))
+    XCTAssertEqual(empty.document.lists.map(\.words), officialLists().map(\.words))
+    XCTAssertEqual(empty.document.lists.map(\.writing), officialLists().map(\.writing))
     XCTAssertTrue(empty.document.lists.allSatisfy(\.isFollowed))
     XCTAssertEqual(empty.revision, 0)
     let first = try XCTUnwrap(JSONSerialization.jsonObject(with: try encodeAccountWorkspace(empty)) as? [String: Any])
-    XCTAssertEqual((first["packs"] as? [Any])?.count, 41)
+    XCTAssertEqual((first["packs"] as? [Any])?.count, 80)
     XCTAssertTrue((first["lists"] as? [[String: Any]])?.allSatisfy { ($0["words"] as? [Any])?.isEmpty == true } ?? false)
 
     for invalid in ["{}", #"{"lists":[],"devices":[],"revision":-1,"accountId":"github:1"}"#,
@@ -284,13 +285,20 @@ final class WordListTests: XCTestCase {
     XCTAssertThrowsError(try encodeAccountWorkspace(tooLarge)) { XCTAssertEqual($0 as? TypleError, TypleError("workspaceTooLarge")) }
   }
 
-  func testInitialLists() {
-    let lists = initialLists()
-    // Since v0.85.0 the initial lists are the lists of the sparklingstadt account, in its order.
+  func testOfficialAndInitialLists() {
+    let lists = officialLists()
+    // The official lists are in the order of typle-r's commands/manifest.json.
     XCTAssertEqual(lists.map(\.id).prefix(2), ["8f3cf116-1f9f-4579-a071-e600094b104d", "ef974a4b-3c7a-4eeb-9979-6721a0a1c81a"])
-    XCTAssertEqual(lists.count, 89)
-    XCTAssertEqual([lists[9].id, lists[10].id, lists.last?.id], ["arch-linux", "arch-linux-beginner", "postgresql-error-codes-advanced"])
+    XCTAssertEqual(lists.count, 320)
+    XCTAssertEqual([lists[9].id, lists[10].id, lists.last?.id], ["arch-linux", "arch-linux-beginner", "japanese-sentences-advanced"])
     XCTAssertNoThrow(try validateLists(lists))
+    // The official lists that may be practised by handwriting keep their mark (typle-r v2.40.0).
+    XCTAssertEqual(lists.first { $0.id == "chinese-hsk5-words-1" }?.writing, WritingMark(language: .zhHans))
+    // A device starts with the starter packs, which fit in a workspace with room to spare; all the lists would not.
+    let initial = initialLists()
+    XCTAssertEqual(Set(initial.compactMap { list in officialPacks().first { $0.lists.contains { $0.id == list.id } }?.catalogId }), Set(starterCatalogIds))
+    XCTAssertNoThrow(try encodeWorkspaceFile(WorkspaceFile(accountId: "ipad:local", revision: 1, document: WorkspaceDocument(lists: initial, devices: []))))
+    XCTAssertThrowsError(try encodeWorkspaceFile(WorkspaceFile(accountId: "ipad:local", revision: 1, document: WorkspaceDocument(lists: lists, devices: []))))
   }
 }
 

@@ -1,7 +1,7 @@
 // Makes TypleCore/Sources/TypleCore/Resources/catalog.json, the official packs an account follows, from a checkout of
-// typle-r: `node scripts/catalog.cjs ../typle-r`. It follows officialPacks (src/plugins/packs/catalog.ts in typle-r, and
-// OfficialPacks in its server/internal/workspace/packs.go): the lists of src/plugins/packs in the order of
-// commands/manifest.json, made into packs as convertLibrary (src/core/wordPacks.ts) makes them, in the saved shape.
+// typle-r: `node scripts/catalog.cjs ../typle-r`. It follows officialPacks (src/lib/packs/catalog.ts in typle-r, v2.43.3 on):
+// the lists of src/lib/packs in the order of commands/manifest.json, made into packs as convertLibrary
+// (src/lib/wordPacks.ts) makes them, in the saved shape.
 // tests/strings.test.cjs checks the copy with TYPLE_R set.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -44,7 +44,7 @@ function labelsOf(category, tags) {
 const earlier = (a, b) => Date.parse(a) < Date.parse(b)
 
 function readLists(typleR) {
-  const packs = path.join(typleR, 'src/plugins/packs')
+  const packs = path.join(typleR, 'src/lib/packs')
   const read = file => JSON.parse(fs.readFileSync(path.join(packs, file), 'utf8'))
   const samples = read('samples.json').map((list, index) => ({ ...list, id: `sample-${index + 1}`, records: [] }))
   const commands = read('commands/manifest.json').map(name => read(`commands/${name}`))
@@ -74,6 +74,7 @@ function catalog(typleR) {
     entry.lists.push({
       id: list.id, name: list.name, ...(list.levels?.length ? { levels: [...list.levels] } : {}),
       words: list.words.map(({ display, input, annotation, input_type }) => ({ display, input, annotation, ...(input_type ? { input_type } : {}) })),
+      ...(list.writing ? { writing: { ...list.writing } } : {}),
       createdAt: list.createdAt,
     })
   }

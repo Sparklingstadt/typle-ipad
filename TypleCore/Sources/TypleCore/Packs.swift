@@ -90,7 +90,7 @@ public struct WordPack: Codable, Hashable, Sendable {
   }
 }
 
-/// An official pack as the catalog holds it (officialPacks in src/plugins/packs/catalog.ts): its lists have no records.
+/// An official pack as the catalog holds it (officialPacks in src/lib/packs/catalog.ts): its lists have no records.
 public struct OfficialPack: Decodable, Sendable {
   public struct Pack: Decodable, Sendable {
     public var id: String
@@ -105,6 +105,8 @@ public struct OfficialPack: Decodable, Sendable {
     public var id: String
     public var name: String
     public var levels: [String]?
+    /// Set on the official lists that may be practised by handwriting (typle-r v2.40.0 on).
+    public var writing: WritingMark?
     public var words: [Word]
     public var createdAt: String
   }
@@ -116,7 +118,7 @@ public struct OfficialPack: Decodable, Sendable {
 }
 
 private let catalog: [OfficialPack] = {
-  // catalog.json is made from typle-r's src/plugins/packs by scripts/catalog.cjs.
+  // catalog.json is made from typle-r's src/lib/packs by scripts/catalog.cjs.
   guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"), let data = try? Data(contentsOf: url) else {
     fatalError("Missing bundled catalog.json")
   }
@@ -154,6 +156,7 @@ public func followOfficial(packs: [WordPack], lists: [WordList], official: [Offi
                  origin: ListOrigin(listId: item.id))
       list.name = item.name
       list.levels = (item.levels ?? []).isEmpty ? nil : item.levels
+      list.writing = item.writing
       list.words = item.words
       return list
     }
@@ -182,7 +185,8 @@ public func startingLibrary(now: Date = Date(), newId: () -> String = randomId) 
                           description: entry.pack.description, origin: (entry.catalogId, entry.version)))
     lists += entry.lists.map { item in
       WordList(id: "\(id):\(item.id)", name: item.name, words: item.words, createdAt: created,
-               levels: (item.levels ?? []).isEmpty ? nil : item.levels, packId: id, origin: ListOrigin(listId: item.id))
+               levels: (item.levels ?? []).isEmpty ? nil : item.levels, packId: id, origin: ListOrigin(listId: item.id),
+               writing: item.writing)
     }
   }
   return (packs, lists)

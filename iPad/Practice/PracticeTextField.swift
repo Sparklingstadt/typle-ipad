@@ -10,6 +10,9 @@ struct PracticeTextField: UIViewRepresentable {
   /// Changing this number focuses the field.
   var focusRequest: Int
   var onCommit: (String) -> Void
+  /// The judged input as it is after a commit. A key the practice did not enter (a wrong key, or one of a kana not yet
+  /// complete in romaji) leaves it unchanged, which SwiftUI may not pass on, so the field is set back to it.
+  var currentText: (() -> String)? = nil
   var onComposingChange: (Bool) -> Void
   var onFocusChange: (Bool) -> Void
   var onEscape: () -> Void
@@ -76,7 +79,11 @@ struct PracticeTextField: UIViewRepresentable {
         composing = isComposing
         parent.onComposingChange(isComposing)
       }
-      if !isComposing { parent.onCommit(field.text ?? "") }
+      if !isComposing {
+        parent.onCommit(field.text ?? "")
+        guard let current = parent.currentText?(), field.text != current else { return }
+        field.text = current
+      }
     }
 
     func textFieldDidBeginEditing(_ textField: UITextField) { parent.onFocusChange(true) }
