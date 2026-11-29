@@ -11,7 +11,7 @@ v0.67.0 から、GitHub Actions の `.github/workflows/ci.yml` が確認とリ�
 | `release` | main への push だけ（`verify` の成功後） | 下の「リリース」 |
 
 - Xcode はランナーにある最新の正式版を選びます（`scripts/ci/select-xcode.sh`）。使った版はログの最初に出ます。
-- typle-r の公式パックとの比較（`TYPLE_R=../typle-r node --test tests/`）は CI では流しません。typle-r が公式パックを足すたびに無関係な PR が落ちるためです。`catalog.json` を作り直したら手元で確かめます。
+- typle-r の公式パックとの比較（`TYPLE_R=../typle-r node --test 'tests/*.test.cjs'`）は CI では流しません。typle-r が公式パックを足すたびに無関係な PR が落ちるためです。`catalog.json` を作り直したら手元で確かめます。
 - PR に新しく push すると、前の実行は止めます。main の実行は止めません。
 
 ## リリース

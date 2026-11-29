@@ -5,7 +5,7 @@ const path = require('node:path')
 const { text } = require('../scripts/catalog.cjs')
 
 // The iPad and Mac apps are built on macOS only (no CI workflow since typle-r v0.70.0); these checks of their data run
-// everywhere with `node --test tests/`. Shared/ holds the text both apps use, and Mac/Resources/*/Mac.strings replaces
+// everywhere with `node --test 'tests/*.test.cjs'`. Shared/ holds the text both apps use, and Mac/Resources/*/Mac.strings replaces
 // it on the Mac where it names the iPad. TYPLE_R, a checkout of typle-r, also compares the official packs with the web
 // app's.
 const root = path.join(__dirname, '..')
