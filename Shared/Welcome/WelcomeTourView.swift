@@ -327,52 +327,70 @@ private struct KeyToggle: View {
 }
 
 /// A heading that types itself in, with a caret (TypedHeading). VoiceOver reads it whole; with Reduce Motion it is shown
-/// whole at once.
+/// whole at once. It advances a character at a time and then stops, so the app goes idle (and UI tests can tap) once
+/// the heading is typed.
 private struct TypedHeading: View {
   var text: String
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var started = Date()
+  @State private var shown = 0
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion)) { context in
-      let characters = Array(text)
-      let step = min(0.04, 1.0 / Double(max(characters.count, 1)))
-      let shown = reduceMotion ? characters.count : min(characters.count, Int(context.date.timeIntervalSince(started) / step) + 1)
-      (Text(String(characters.prefix(shown))) + Text(String(characters.dropFirst(shown))).foregroundColor(.clear) + Text("▏").foregroundColor(Palette.primary))
-        .font(.system(size: 28, weight: .bold))
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(text)
-    .accessibilityAddTraits(.isHeader)
-    .onChange(of: text) { started = Date() }
+    let characters = Array(text)
+    let count = reduceMotion ? characters.count : min(shown, characters.count)
+    (Text(String(characters.prefix(count))) + Text(String(characters.dropFirst(count))).foregroundColor(.clear) + Text("▏").foregroundColor(Palette.primary))
+      .font(.system(size: 28, weight: .bold))
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(text)
+      .accessibilityAddTraits(.isHeader)
+      .task(id: text) {
+        guard !reduceMotion else { return }
+        // 40ms a character, the whole heading in a second at most.
+        let step = min(0.04, 1.0 / Double(max(characters.count, 1)))
+        for next in 1...max(characters.count, 1) {
+          shown = next
+          try? await Task.sleep(for: .seconds(step))
+          if Task.isCancelled { return }
+        }
+      }
   }
 }
 
 /// The first word, drawn as in practice, typing itself over and over (TypingDemo). Decoration only, hidden from
-/// VoiceOver; with Reduce Motion it shows the word fully typed and stays still.
+/// VoiceOver; with Reduce Motion it shows the word fully typed and stays still. It moves a character every 120ms rather
+/// than every frame, so the app is idle between the steps.
 private struct TypingDemo: View {
   var word: Word
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var started = Date()
+  @State private var elapsed = 0.0
+
+  private let perCharacter = 120.0
+  private let pause = 1200.0
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion)) { context in
-      let perCharacter = 120.0
-      let cycle = Double(word.input.unicodeScalars.count) * perCharacter + 1200
-      let elapsed = context.date.timeIntervalSince(started) * 1000
-      let typed = reduceMotion ? word.input : demoProgress(word.input, elapsed: elapsed.truncatingRemainder(dividingBy: cycle), perCharacter: perCharacter)
-      let comparison = compareInput(target: word.input, typed: typed)
-      VStack(spacing: 12) {
-        if word.display != word.input && word.inputType != "code" {
-          Text(word.display).font(.system(size: practiceWordSize(word.display), weight: .medium)).multilineTextAlignment(.center)
-          TargetTextView(comparison: comparison, size: 30).fixedSize()
-        } else {
-          TargetTextView(comparison: comparison, size: practiceWordSize(word.input))
+    let typed = reduceMotion ? word.input : demoProgress(word.input, elapsed: elapsed, perCharacter: perCharacter)
+    let comparison = compareInput(target: word.input, typed: typed)
+    VStack(spacing: 12) {
+      if word.display != word.input && word.inputType != "code" {
+        Text(word.display).font(.system(size: practiceWordSize(word.display), weight: .medium)).multilineTextAlignment(.center)
+        TargetTextView(comparison: comparison, size: 30).fixedSize()
+      } else {
+        TargetTextView(comparison: comparison, size: practiceWordSize(word.input))
+      }
+    }
+    .padding(.horizontal, 24)
+    .accessibilityHidden(true)
+    .task(id: word.input) {
+      guard !reduceMotion else { return }
+      let length = Double(word.input.unicodeScalars.count)
+      while !Task.isCancelled {
+        // Typed a character at a time, held whole for the pause, then from the start again.
+        for count in 0...Int(length) {
+          elapsed = Double(count) * perCharacter
+          try? await Task.sleep(for: .milliseconds(Int(count == Int(length) ? pause : perCharacter)))
+          if Task.isCancelled { return }
         }
       }
-      .padding(.horizontal, 24)
     }
-    .accessibilityHidden(true)
   }
 }
 

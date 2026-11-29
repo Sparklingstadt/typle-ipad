@@ -1,0 +1,111 @@
+name: CI
+
+# On every pull request: verify (what CLAUDE.md asks before a change is done) and the UI tests on an iPad simulator.
+# On a push to main (a merged pull request), also the release: when project.yml's MARKETING_VERSION has no GitHub
+# Release yet, one is made on the verified commit with the Mac app (Typle-macOS.zip, ad hoc signed, not notarized).
+# Nothing is published from a pull request, a manual run or another branch (docs/release-workflow.md).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its run; runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The check to require on main: it needs no other job, as a job skipped because one it needs failed would pass.
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Use the newest Xcode on the runner
+        run: scripts/ci/select-xcode.sh
+      - name: Text, project layout and release rules
+        run: node --test 'tests/*.test.cjs'
+      - name: TypleCore
+        working-directory: TypleCore
+        run: swift test
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build the Mac app
+        run: xcodebuild -project Typle.xcodeproj -scheme TypleMac -destination 'platform=macOS' -derivedDataPath build/dd build
+      - name: Build the iPad app
+        run: >-
+          xcodebuild -project Typle.xcodeproj -scheme TypleiPad -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build/dd build CODE_SIGNING_ALLOWED=NO
+
+  # The tour and romaji practice from a first launch (TypleUITests), on the first iPad simulator the runner has.
+  ui-tests:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Use the newest Xcode on the runner
+        run: scripts/ci/select-xcode.sh
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Run the UI tests
+        run: |
+          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPad")))')
+          xcodebuild -project Typle.xcodeproj -scheme TypleiPad -destination "id=$device" -derivedDataPath build/dd \
+            -resultBundlePath build/ui-tests.xcresult test CODE_SIGNING_ALLOWED=NO
+      - name: Keep the result bundle of failed UI tests
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-tests
+          path: build/ui-tests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Decide whether this version needs a Release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/release.cjs plan
+      - name: Use the newest Xcode on the runner
+        if: steps.plan.outputs.publish == 'true'
+        run: scripts/ci/select-xcode.sh
+      - name: Build the Mac app for the Release
+        if: steps.plan.outputs.publish == 'true'
+        run: |
+          brew install xcodegen && xcodegen generate
+          xcodebuild -project Typle.xcodeproj -scheme TypleMac -configuration Release -destination 'platform=macOS' \
+            -derivedDataPath build/release build
+          app=build/release/Build/Products/Release/Typle.app
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" build/Typle-macOS.zip
+      - name: Publish the Release
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/release.cjs publish build/Typle-macOS.zip

@@ -109,11 +109,12 @@ Web 版の `/welcome`（typle-r v2.61.0・v2.65.0）と同じく、何も保存�
 
 ```sh
 cd TypleCore && swift test        # 共通の規則
-node --test tests/                # 文言とプロジェクトの構成
-TYPLE_R=../typle-r node --test tests/   # 公式パックのカタログとローマ字の表も
+node --test 'tests/*.test.cjs'    # 文言とプロジェクトの構成
+TYPLE_R=../typle-r node --test 'tests/*.test.cjs'   # 公式パックのカタログとローマ字の表も
 ```
 
-- CI のワークフローはありません（typle-r v0.70.0 で削除）。`swift test` と、iPad シミュレーター向け・Mac 向けの両方のビルドは Mac の手元で行います。
+- GitHub Actions の CI（`.github/workflows/ci.yml`、v0.67.0 から）が、PR と main で上の確認と両方のビルド（`verify`）、iPad シミュレーターでの UI テスト（`ui-tests`）を流します。typle-r の公式パックとの比較（`TYPLE_R`）は CI では流さないので、カタログを作り直したら手元で確かめます。
+- main にマージすると、`project.yml` の `MARKETING_VERSION` の GitHub Release がまだなければ、CI がその commit に Release を作り、Mac 版の `Typle-macOS.zip` を付けます（[docs/release-workflow.md](docs/release-workflow.md)）。
 - `tests/strings.test.cjs` が、使っている文言が日本語・英語の両方にあり、プレースホルダーがそろっているか、「iPad」「タップ」を含む文言すべてに Mac 版があるか、2つのターゲットが `Shared/` とそれぞれの練習欄をビルドするかを確かめます。`TYPLE_R` に typle-r の手元のフォルダーを指定すると、公式パックのカタログ（`catalog.json`）が typle-r の `src/lib/packs` から作ったものと同じか、ローマ字の表（`romaji.json`）が `src/lib/romajiTable.json` と同じかも確かめます。指定しなければ、このテストは飛ばします。
 - サンプルデータ（`-TypleDemo YES`、`Shared/Support/DemoData.swift`）で起動すると、各ページを実データに触れずに表示できます。Mac は Debug ビルドを `-TypleDemo YES -TypleSnapshot <ファイル>` で起動すると、ウインドウを PNG で保存して終わります。アプリは App Sandbox の中で動くため、保存先は `~/Library/Containers/io.github.sparklingstadt.typle/Data/tmp/` の下にします。
 
@@ -123,7 +124,7 @@ TYPLE_R=../typle-r node --test tests/   # 公式パックのカタログとロ�
 
 ```sh
 node scripts/catalog.cjs ../typle-r
-TYPLE_R=../typle-r node --test tests/
+TYPLE_R=../typle-r node --test 'tests/*.test.cjs'
 ```
 
 ## Typle Handwriting（v0.63.0）
@@ -132,7 +133,7 @@ TYPLE_R=../typle-r node --test tests/
 
 - 作者がリストの編集で「手書き練習（Typle Handwriting）に使う」をオンにし、認識する言語を選んだリストだけで使えます。練習画面に「タイピング／Handwriting」の切り替えが出ます。選んだものは端末に保存します（UserDefaults の `writingMode`・`writingMethod`）。
 - 書き方は2つです。「画面に書く」は SwiftUI の `Canvas` に指・ペン・マウス・トラックパッドで書き、端末の中の Vision（`VNRecognizeTextRequest`。言語の補正と `customWords` は使いません）で読み取ります。手を止めて0.8秒たつと黙って読み取り、合えば次の単語に進みます。「OS の手書き入力」は入力欄にスクリブル（iPad）やトラックパッドの手書き入力（Mac）で書きます。端末の Vision がリストの言語を読めないときは「OS の手書き入力」だけになります。
-- 「判定」（Return）で合わなければミス1回、「飛ばす」もミス1回です。正確率は（単語数 − 飛ばした数）÷（単語数 ＋ 合わなかった回数）です。照合の規則は `TypleCore/Sources/TypleCore/Writing.swift` で、typle-r の `tests/fixtures/writing/match.json` の写し（`TypleCore/Tests/TypleCoreTests/Fixtures/`）で確かめます。`TYPLE_R` を指定した `node --test tests/` は、写しが typle-r のものと同じかも確かめます。
+- 「判定」（Return）で合わなければミス1回、「飛ばす」もミス1回です。正確率は（単語数 − 飛ばした数）÷（単語数 ＋ 合わなかった回数）です。照合の規則は `TypleCore/Sources/TypleCore/Writing.swift` で、typle-r の `tests/fixtures/writing/match.json` の写し（`TypleCore/Tests/TypleCoreTests/Fixtures/`）で確かめます。`TYPLE_R` を指定した `node --test 'tests/*.test.cjs'` は、写しが typle-r のものと同じかも確かめます。
 - 記録には `mode: "writing"` を付けます。ベスト・順位・結果の比較は同じモードの記録だけで行い、ホームの今週の回数・練習時間・連続日数には数え、正確率と推移には数えません。
 - `swift scripts/recognize-samples.swift` で、手書き風のフォントで描いた単語を Vision が読めるかを言語ごとに表で見られます（合否の条件ではありません）。デモデータ（`-TypleDemo YES`）の最初のリストは Handwriting の印付きです。
 
