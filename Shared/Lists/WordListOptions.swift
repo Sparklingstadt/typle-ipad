@@ -19,12 +19,6 @@ struct PracticeNameText: View {
   }
 }
 
-/// The name of a list among the lists of its pack: its level, or its name without one (levelName).
-func levelName(_ list: WordList) -> String {
-  let levels = list.levels ?? []
-  return levels.isEmpty ? list.name : levels.joined(separator: "・")
-}
-
 /// The list's name as plain text, for accessibility labels (usePracticeName).
 func practiceNameString(_ list: WordList) -> String {
   guard let pack = list.group else { return list.name }

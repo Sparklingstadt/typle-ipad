@@ -95,16 +95,20 @@ struct ValueWithUnit: View {
   }
 }
 
-/// A run's time in a table row, with a tight, small 「秒」: the rankings' best and top records.
+/// A run's time with tight, small units (the web's RecordTime): 「1.08秒」, or 「1分15.50秒」 from a minute on.
 struct SecondsText: View {
   var seconds: Double
   var size: CGFloat = 14
+  var weight: Font.Weight = .semibold
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 1) {
-      Text(Format.seconds(seconds)).font(.system(size: size, weight: .semibold)).monospacedDigit()
-      Text(L("format.secondsUnit")).font(.system(size: 10)).foregroundStyle(Palette.mutedForeground)
+      ForEach(Array(Format.durationParts(seconds).enumerated()), id: \.offset) { _, part in
+        Text(part.0).font(.system(size: size, weight: weight)).monospacedDigit()
+        Text(part.1).font(.system(size: max(10, size * 0.5))).foregroundStyle(Palette.mutedForeground)
+      }
     }
+    .lineLimit(1)
   }
 }
 

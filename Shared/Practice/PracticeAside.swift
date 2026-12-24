@@ -44,7 +44,7 @@ struct PracticeAside: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(L("practice.aside.best")).font(.system(size: 15, weight: .bold))
-        Text(list.name).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground).lineLimit(1)
+        PracticeNameText(list: list).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground).lineLimit(1)
       }
       let mode = model.mode
       let candidates = comparableRecords(list, mode: mode)

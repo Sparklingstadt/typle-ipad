@@ -14,5 +14,5 @@ enum Platform {
   #endif
 }
 
-/// The web app in production, whose guide and about pages the home screen links to.
+/// The web app in production, whose guide, about and shared result pages the apps link to.
 let webAppURL = URL(string: "https://typle.sparklingstadt.com")!

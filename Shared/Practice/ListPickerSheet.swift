@@ -14,7 +14,7 @@ struct ListOptionRow: View {
         .font(.system(size: 18))
         .foregroundStyle(selected ? Palette.primary : Palette.border)
       VStack(alignment: .leading, spacing: 1) {
-        Text(list.name).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.foreground).lineLimit(2)
+        PracticeNameText(list: list).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.foreground).lineLimit(2).multilineTextAlignment(.leading)
         Group {
           if let best = listBest(list, mode: mode) {
             Text(L("practice.options.withBest", list.words.count, Format.seconds(best.time)))

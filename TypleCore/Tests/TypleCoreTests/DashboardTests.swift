@@ -151,4 +151,18 @@ final class DashboardTests: XCTestCase {
     XCTAssertEqual(dayKind(parseDate("2026-09-19T01:00:00Z")!, now: now, calendar: tokyo), .thisYear)
     XCTAssertEqual(dayKind(parseDate("2025-12-31T01:00:00Z")!, now: now, calendar: tokyo), .otherYear)
   }
+
+  func testContinueListIsTheListPractisedLastInAnyModeWithItsNormalBest() {
+    var recall = record("2026-09-26T01:00:00Z", 20)
+    recall.mode = "recall"
+    var empty = list("empty", [record("2026-09-27T01:00:00Z")])
+    empty.words = []
+    let next = continueList([list("a", [record("2026-09-25T01:00:00Z", 8)]), list("b", [record("2026-09-24T01:00:00Z", 9), recall]), empty])
+    XCTAssertEqual(next?.list.id, "b")
+    XCTAssertEqual(next?.lastPracticed, parseDate("2026-09-26T01:00:00Z"))
+    XCTAssertEqual(next?.best?.time, 9)
+    recall.mode = "writing"
+    XCTAssertNil(continueList([list("c", [recall])])?.best)
+    XCTAssertNil(continueList([list("d", [])]))
+  }
 }

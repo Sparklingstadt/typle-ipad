@@ -34,6 +34,8 @@ struct PracticeView: View {
                 aside(list)
               }
             }
+          } else if app.packs.isEmpty {
+            StarterPacksView()
           } else {
             empty
           }
@@ -54,8 +56,8 @@ struct PracticeView: View {
       Button(L("practice.switch.confirm"), role: .destructive) { if let id = pendingSwitch { switchTo(id, review: pendingReview) } }
     } message: {
       if let current = model.list(in: app.lists) {
-        Text(L("practice.switch.description", current.name, model.session.index, current.words.count,
-               app.lists.first { $0.id == pendingSwitch }?.name ?? ""))
+        Text(L("practice.switch.description", practiceNameString(current), model.session.index, current.words.count,
+               app.lists.first { $0.id == pendingSwitch }.map(practiceNameString) ?? ""))
       }
     }
     .alert(L("practice.switch.title"), isPresented: Binding(get: { pendingWriting != nil }, set: { if !$0 { pendingWriting = nil } })) {
@@ -65,7 +67,7 @@ struct PracticeView: View {
       }
     } message: {
       if let current = model.list(in: app.lists) {
-        Text(L("practice.modeSwitch.description", current.name, model.session.index, current.words.count))
+        Text(L("practice.modeSwitch.description", practiceNameString(current), model.session.index, current.words.count))
       }
     }
     .onAppear {
@@ -259,7 +261,7 @@ struct PracticeView: View {
     let canvas = list.writing.map { WritingRecognizer.supports($0.language) } ?? false
     WritingPracticeView(list: list, model: model, method: canvas ? choice.method : .system, inputFocused: $inputFocused, onRestart: restartRun)
     if app.liveStatsVisible {
-      LiveStatsView(session: model.session, showsSpeed: false).padding(.horizontal, 24).padding(.bottom, 20)
+      LiveStatsView(session: model.session, writing: true).padding(.horizontal, 24).padding(.bottom, 20)
     }
     Hairline()
     upcoming(list)

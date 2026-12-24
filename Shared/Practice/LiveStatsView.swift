@@ -4,8 +4,8 @@ import TypleCore
 /// The live elapsed time, speed, accuracy and mistakes. Only this view ticks, five times a second, while a run goes on.
 struct LiveStatsView: View {
   var session: TypingSession
-  /// Handwriting judges whole words, so it has no keys per minute to show.
-  var showsSpeed = true
+  /// Handwriting judges whole words, so its speed is words per minute, not keys.
+  var writing = false
 
   var body: some View {
     let running = session.startedAt != nil && session.finishedAt == nil
@@ -15,9 +15,7 @@ struct LiveStatsView: View {
       let speed = running ? typingSpeed(session, now: now) : nil
       HStack(spacing: 0) {
         stat("timer", L("practice.stats.elapsed"), clock(elapsed))
-        if showsSpeed {
-          stat("gauge.with.needle", L("practice.stats.speed"), speed.map { "\($0)" } ?? "—", unit: L("practice.stats.speedUnit"))
-        }
+        stat("gauge.with.needle", L("practice.stats.speed"), speed.map { "\($0)" } ?? "—", unit: L(writing ? "practice.stats.wordSpeedUnit" : "practice.stats.speedUnit"))
         stat("target", L("practice.stats.accuracy"), session.attempts > 0 ? formatAccuracy(sessionResult(session).accuracy) : "—")
         stat("xmark", L("practice.stats.mistakes"), "\(session.mistakes)")
       }

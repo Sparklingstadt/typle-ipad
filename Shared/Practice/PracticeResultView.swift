@@ -6,6 +6,7 @@ import TypleCore
 /// the words missed last time, or the list's weak words) is compared with nothing and not recorded.
 struct PracticeResultView: View {
   @Environment(AppModel.self) private var app
+  @Environment(\.openURL) private var openURL
   var list: WordList
   var session: TypingSession
   var device: PracticeDevice?
@@ -22,6 +23,7 @@ struct PracticeResultView: View {
 
   var body: some View {
     let result = sessionResult(session)
+    let speed = typingSpeed(session, now: 0)
     let compared = compareRun(record, list.records, wordCount: list.words.count, saved: saveState == .saved, mode: mode)
     let isBest: Bool = { if review == nil, case .best = compared.kind { return true } else { return false } }()
     let faster: Bool = { if isBest, case .best(let difference) = compared.kind { return difference < 0 } else { return false } }()
@@ -60,13 +62,11 @@ struct PracticeResultView: View {
       HStack(spacing: 12) {
         tile(L("practice.result.time"), Format.seconds(result.time), unit: L("practice.result.seconds"),
              note: review == nil ? note(compared.kind) : "", good: isBest, icon: faster ? "chart.line.downtrend.xyaxis" : nil)
-        tile(L("practice.result.accuracy"), Format.number(result.accuracy, digits: 2), unit: "%",
-             note: L(mode == .writing ? "practice.result.writingMistakes" : "practice.result.mistakes", result.mistakes))
-        // Handwriting judges whole words, so it has no keys per minute.
-        if mode != .writing {
-          tile(L("practice.result.speed"), typingSpeed(session, now: 0).map { "\($0)" } ?? "—", unit: L("practice.result.speedUnit"),
-               note: L("practice.result.correct", session.attempts - session.mistakes))
-        }
+        tile(L("practice.result.accuracy"), Format.number(result.accuracy), unit: "%",
+             note: L(mode == .writing ? "practice.result.mistakesWords" : "practice.result.mistakes", result.mistakes))
+        // Handwriting judges whole words, so its speed is words per minute, not keys.
+        tile(L("practice.result.speed"), speed.map { "\($0)" } ?? "—", unit: L(mode == .writing ? "practice.result.wordSpeedUnit" : "practice.result.speedUnit"),
+             note: L(mode == .writing ? "practice.result.correctWords" : "practice.result.correct", session.attempts - session.mistakes))
         tile(L("practice.result.missed.tile"), "\(missed.count)", unit: L("practice.result.missed.of", list.words.count), note: Format.device(device), icon: "keyboard")
       }
       // The tiles share the height of the tallest, and no more.
@@ -110,6 +110,12 @@ struct PracticeResultView: View {
           HStack(spacing: 6) { Text(L("practice.result.viewRecords")); Image(systemName: "arrow.right").font(.system(size: 12)) }
         }
         .buttonStyle(.typle(.ghost, size: .lg))
+        // A review is not a result of the list, so it is not shared.
+        if review == nil, let url = shareURL(result, speed: speed) {
+          Button { openURL(url) } label: { Label(L("practice.result.shareOnX"), systemImage: "square.and.arrow.up") }
+            .buttonStyle(.typle(.ghost, size: .lg))
+            .accessibilityAddTraits(.isLink)
+        }
       }
       MissedWordsView(words: list.words, mistakes: mistakes, writing: mode == .writing)
     }
@@ -117,14 +123,23 @@ struct PracticeResultView: View {
     .padding(.top, 28)
     .padding(.bottom, 24)
     .accessibilityElement(children: .contain)
-    .accessibilityLabel(L("practice.result.completed", list.name))
+    .accessibilityLabel(L("practice.result.completed", practiceNameString(list)))
+  }
+
+  /// A post on X with the result and a link to the web app's /result page, which shows it. X opens in the browser or its
+  /// app with the text filled in; nothing is sent until the person posts it.
+  private func shareURL(_ result: SessionResult, speed: Int?) -> URL? {
+    let name = practiceNameString(list)
+    let query = sharedResultQuery(name: name, time: result.time, accuracy: result.accuracy, speed: speed, words: list.words.count, mode: mode)
+    let text = L("practice.result.shareText", sharedName(name), Format.seconds(result.time), Format.number(result.accuracy)) + " #Typle"
+    return xIntentURL(text: text, url: "\(webAppURL.appendingPathComponent("result").absoluteString)?\(query)")
   }
 
   private func note(_ comparison: RunComparison.Kind) -> String {
     switch comparison {
     case .behind(let previous):
       let time = Format.seconds(previous.time)
-      return previous.accuracy.map { L("practice.result.behind", time, Format.number($0, digits: 2)) } ?? L("practice.result.behindNoAccuracy", time)
+      return previous.accuracy.map { L("practice.result.behind", time, Format.number($0)) } ?? L("practice.result.behindNoAccuracy", time)
     case .best(let difference):
       return difference < 0 ? L("practice.result.faster", Format.seconds(-difference)) : L("practice.result.bestByAccuracy")
     case .firstAtCount: return L("practice.result.firstAtCount", list.words.count)

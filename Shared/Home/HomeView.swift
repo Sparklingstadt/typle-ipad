@@ -1,7 +1,7 @@
 import SwiftUI
 import TypleCore
 
-/// The home dashboard (src/components/Dashboard/Dashboard.tsx): this week's summary, lists to practise next, weak
+/// The home dashboard (src/components/Dashboard/Dashboard.tsx): the list to go on with, this week's summary, lists to practise next, weak
 /// words and each list's trend. With no records yet it shows how to start instead, the guide and about pages as cards (typle-r v2.68.0),
 /// and the dashboard as it reads with a week of practice, from sample lists (v2.67.0).
 struct HomeView: View {
@@ -29,7 +29,7 @@ struct HomeView: View {
       VStack(alignment: .leading, spacing: 16) {
         Text(L("home.welcomeTitle")).font(.system(size: 30, weight: .regular))
         Text(L("home.welcomeDescription")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
-        startButtons
+        startButtons()
       }
       helpCards
       preview
@@ -90,9 +90,12 @@ struct HomeView: View {
     }
   }
 
-  private var startButtons: some View {
+  /// With a list to go on with, its card holds the practice button.
+  private func startButtons(practice: Bool = true) -> some View {
     HStack(spacing: 12) {
-      Button { app.navigate(.practice) } label: { Label(L("dashboard.practice"), systemImage: "keyboard") }.buttonStyle(.typle(.primary, size: .lg))
+      if practice {
+        Button { app.navigate(.practice) } label: { Label(L("dashboard.practice"), systemImage: "keyboard") }.buttonStyle(.typle(.primary, size: .lg))
+      }
       Button { app.navigate(.createList) } label: { Label(L("dashboard.create"), systemImage: "plus") }.buttonStyle(.typle(.outline, size: .lg))
     }
   }
@@ -104,7 +107,7 @@ struct HomeView: View {
         Text(L("dashboard.title")).font(.system(size: 30, weight: .regular))
         Text(L("dashboard.sourceLocal")).font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
       }
-      startButtons
+      startButtons(practice: continueList(app.lists) == nil)
     }
     dashboardSections(app.lists)
   }
@@ -113,6 +116,7 @@ struct HomeView: View {
   @ViewBuilder
   private func dashboardSections(_ lists: [WordList]) -> some View {
     let summary = summarize(lists, now: now)
+    if let item = continueList(lists) { ContinueCard(item: item, now: now) }
     section(L("dashboard.week.title"), L("dashboard.week.description", Format.dateWithWeekday(summary.weekStart),
                                           Format.dateWithWeekday(Calendar.current.date(byAdding: .day, value: 6, to: summary.weekStart)!))) {
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
@@ -196,7 +200,7 @@ struct HomeView: View {
     }()
     return HStack(spacing: 16) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(item.list.name).font(.system(size: 16, weight: .medium))
+        PracticeNameText(list: item.list).font(.system(size: 16, weight: .medium))
         Text(L("dashboard.next.words", item.list.words.count) + " · " + (item.lastPracticed.map { L("dashboard.next.lastPracticed", Format.day($0, now: now)) } ?? L("dashboard.next.noRecords")))
           .font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
       }
@@ -229,12 +233,12 @@ struct HomeView: View {
     let shown = 6
     let rest = item.words.count - shown
     return VStack(alignment: .leading, spacing: 12) {
-      Text(item.list.name).font(.system(size: 16, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+      PracticeNameText(list: item.list).font(.system(size: 16, weight: .medium)).fixedSize(horizontal: false, vertical: true)
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
         ForEach(item.words.prefix(shown), id: \.word.input) { weak in weakWord(weak) }
       }
       .accessibilityElement(children: .contain)
-      .accessibilityLabel(L("dashboard.weak.wordsOf", item.list.name))
+      .accessibilityLabel(L("dashboard.weak.wordsOf", practiceNameString(item.list)))
       if rest > 0 {
         Text(L("dashboard.weak.more", rest)).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
       }
@@ -242,7 +246,7 @@ struct HomeView: View {
         Label(L("dashboard.weak.practice", item.words.count), systemImage: "repeat")
       }
       .buttonStyle(.typle(.outline, size: .lg))
-      .accessibilityLabel(L("dashboard.weak.practiceList", item.list.name, item.words.count))
+      .accessibilityLabel(L("dashboard.weak.practiceList", practiceNameString(item.list), item.words.count))
     }
     .padding(.horizontal, 20)
     .padding(.vertical, 16)
