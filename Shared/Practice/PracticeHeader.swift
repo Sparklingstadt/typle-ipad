@@ -18,7 +18,7 @@ struct PracticeHeader: View {
       Button(action: onOpenPicker) {
         HStack(spacing: 8) {
           Image(systemName: "list.bullet").font(.system(size: 14)).foregroundStyle(Palette.mutedForeground)
-          Text(list.name).font(.system(size: 16, weight: .bold)).foregroundStyle(Palette.foreground).lineLimit(1)
+          PracticeNameText(list: list).font(.system(size: 16, weight: .bold)).foregroundStyle(Palette.foreground).lineLimit(1)
           Text(L("practice.header.wordCount", list.words.count)).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
           Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Palette.mutedForeground)
         }
@@ -27,7 +27,7 @@ struct PracticeHeader: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityLabel(L("practice.header.switchList", list.name))
+      .accessibilityLabel(L("practice.header.switchList", practiceNameString(list)))
       Spacer(minLength: 8)
       DeviceMenu(current: model.running ? model.practiceDevice : app.chosenPracticeDevice, locked: model.running)
       // Handwriting never combines with recall, so the switch is hidden while writing. It starts the list again, so it

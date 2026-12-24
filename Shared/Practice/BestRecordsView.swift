@@ -23,7 +23,7 @@ struct BestRecordsView: View {
           HStack(spacing: 10) {
             RankBadge(rank: index + 1)
             Text(L("practice.best.seconds", Format.seconds(record.time))).font(.system(size: 14, weight: .medium)).monospacedDigit()
-            Text(record.accuracy.map { "\(Format.number($0, digits: 2))%" } ?? L("practice.best.noAccuracy"))
+            Text(record.accuracy.map { formatAccuracy($0) } ?? L("practice.best.noAccuracy"))
               .font(.system(size: 14)).monospacedDigit()
             Text(Format.device(record.device)).font(.system(size: 12)).foregroundStyle(Palette.mutedForeground).lineLimit(1)
             Spacer(minLength: 0)

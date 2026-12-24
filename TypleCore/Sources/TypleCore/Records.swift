@@ -166,6 +166,16 @@ public func listBest(_ list: WordList, mode: PracticeMode = .normal) -> StoredRe
   bestRecords(comparableRecords(list, mode: mode), limit: 1).first
 }
 
+/// The list's best of the record's mode once the record is deleted, or nil when none is left (RecordDeleteDetails).
+public func nextBest(_ list: WordList, without record: StoredRecord) -> StoredRecord? {
+  removeRecord([list], listId: list.id, record: record).first.flatMap { listBest($0, mode: recordMode(record)) }
+}
+
+/// When the newest of the records was practised (lastPracticedAt).
+public func lastPracticed(_ records: [StoredRecord]) -> Date? {
+  records.compactMap { parseDate($0.date) }.max()
+}
+
 /// The position of the list's best of a mode in `list.records`.
 func listBestIndex(_ list: WordList, mode: PracticeMode) -> Int? {
   let ofMode = list.records.indices.filter { recordMode(list.records[$0]) == mode }
@@ -216,8 +226,8 @@ public func matchesDevice(_ record: StoredRecord, _ device: String?) -> Bool {
   return device == noDevice ? record.device == nil : record.device?.id == device
 }
 
-public func filterRows(_ rows: [RecordRow], list: String?, device: String?) -> [RecordRow] {
-  rows.filter { (list == nil || $0.list.id == list) && matchesDevice($0.record, device) }
+public func filterRows(_ rows: [RecordRow], pack: String? = nil, list: String?, device: String?) -> [RecordRow] {
+  rows.filter { (pack == nil || $0.list.packId == pack) && (list == nil || $0.list.id == list) && matchesDevice($0.record, device) }
 }
 
 public struct DeviceOption: Hashable, Sendable {

@@ -38,8 +38,8 @@ struct NavList: View {
 
   private var help: [Item] {
     [
-      Item(url: "https://typle-r-six.vercel.app/guide", title: L("nav.links.guide"), icon: "book"),
-      Item(url: "https://typle-r-six.vercel.app/about", title: L("nav.links.about"), icon: "info.circle"),
+      Item(url: webAppURL.appendingPathComponent("guide").absoluteString, title: L("nav.links.guide"), icon: "book"),
+      Item(url: webAppURL.appendingPathComponent("about").absoluteString, title: L("nav.links.about"), icon: "info.circle"),
       Item(url: "https://github.com/Sparklingstadt/typle-r", title: "GitHub", icon: "arrow.up.right.square"),
     ]
   }

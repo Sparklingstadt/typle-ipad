@@ -10,7 +10,7 @@ struct TrendCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
       HStack(alignment: .firstTextBaseline) {
-        Text(trend.list.name).font(.system(size: 16, weight: .medium))
+        PracticeNameText(list: trend.list).font(.system(size: 16, weight: .medium))
         Spacer()
         Text(L("dashboard.trends.summary", trend.count, Format.day(trend.lastPracticed, now: now))).font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
       }
@@ -23,7 +23,7 @@ struct TrendCard: View {
                format: { L("dashboard.trends.seconds", String(format: "%.2f", $0)) }, lowerIsBetter: true, describe: secondsDifference)
         metric(L("dashboard.trends.accuracy"), trend.accuracy, scale: trend.accuracy.points.count > 1 ? accuracyScale(trend.accuracy.points.map(\.value)) : nil,
                format: { String(format: "%.1f%%", $0) }, lowerIsBetter: false, describe: pointDifference)
-        Text(L("dashboard.trends.best", trend.best.accuracy.map { "\(Format.number($0, digits: 2))%" } ?? L("dashboard.trends.notRecorded"),
+        Text(L("dashboard.trends.best", trend.best.accuracy.map { formatAccuracy($0) } ?? L("dashboard.trends.notRecorded"),
                Format.seconds(trend.best.time), Format.day(parseDate(trend.best.date) ?? now, now: now)))
           .font(.system(size: 13)).foregroundStyle(Palette.mutedForeground)
           .padding(.top, 12)

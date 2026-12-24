@@ -121,6 +121,11 @@ enum Format {
     return device.layout.isEmpty ? name : L("format.deviceWithLayout", name, device.layout)
   }
 
+  /// A record's device in the practice history and its filters: a record without one says so.
+  static func recordDevice(_ device: PracticeDevice?) -> String {
+    device == nil ? L("format.noDeviceRecorded") : self.device(device)
+  }
+
   static func number(_ value: Double, digits: Int = 1) -> String {
     value.formatted(.number.precision(.fractionLength(0...digits)).locale(Localization.locale))
   }

@@ -243,6 +243,27 @@ public func calendar(timeZone identifier: String) -> Calendar {
   localCalendar(TimeZone(identifier: identifier) ?? .current)
 }
 
+/// The list practised last, to go on with at the top of the home screen (ContinueList).
+public struct ContinueList: Sendable {
+  public var list: WordList
+  public var lastPracticed: Date
+  /// The list's best of normal runs, if it has any.
+  public var best: StoredRecord?
+}
+
+/// The list practised last in any mode; nil before the first record. A list without words cannot be practised, so it is
+/// passed over.
+public func continueList(_ lists: [WordList]) -> ContinueList? {
+  var latest: (list: WordList, time: Double)?
+  for list in lists where !list.words.isEmpty {
+    for record in list.records {
+      let time = timeOf(record.date)
+      if latest.map({ time > $0.time }) ?? true { latest = (list, time) }
+    }
+  }
+  return latest.map { ContinueList(list: $0.list, lastPracticed: Date(timeIntervalSince1970: $0.time / 1000), best: listBest($0.list)) }
+}
+
 /// How many of a list's latest runs (normal and recall) its weak words are counted from (WEAK_RUNS).
 public let weakRuns = 10
 private let maxWeakLists = 3

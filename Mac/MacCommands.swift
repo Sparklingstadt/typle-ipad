@@ -34,13 +34,14 @@ struct TypleCommands: Commands {
       Button(L("nav.links.devices")) { app.navigate(.devices) }.keyboardShortcut("9")
     }
     CommandGroup(replacing: .help) {
-      Button(L("nav.links.guide")) { open("https://typle-r-six.vercel.app/guide") }
-      Button(L("nav.links.about")) { open("https://typle-r-six.vercel.app/about") }
+      Button(L("nav.links.guide")) { open("guide") }
+      Button(L("nav.links.about")) { open("about") }
     }
   }
 
-  private func open(_ address: String) {
-    if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+  /// Opens a page of the web app in the browser.
+  private func open(_ page: String) {
+    NSWorkspace.shared.open(webAppURL.appendingPathComponent(page))
   }
 }
 
